@@ -35,20 +35,6 @@ public class MailService(ISettingsService settingService, IConfiguration configu
 
         var fromAddress = new MailboxAddress(companyName, companyEmail);
 
-        var message = new MimeMessage();
-        message.From.Add(fromAddress);
-        foreach (var t in to)
-        {
-            var toAddress = new MailboxAddress(t.Name, t.Email);
-            message.To.Add(toAddress);
-        }
-        message.Subject = subject;
-        var bb = new BodyBuilder
-        {
-            HtmlBody = BuildHtmlEmail(companyName, subject, htmlBody)
-        };
-        message.Body = bb.ToMessageBody();
-
         using var smtp = new SmtpClient { Timeout = 20_000 }; // a wrong host/port fails fast instead of hanging for minutes
         try
         {
@@ -65,14 +51,31 @@ public class MailService(ISettingsService settingService, IConfiguration configu
             throw new DomainException($"Impossibile connettersi al server SMTP {smtpConfig.Host}:{smtpConfig.Port} ({ex.Message})");
         }
 
-        try
+        foreach (var t in to)
         {
-            await smtp.SendAsync(message);
+            var message = new MimeMessage();
+            message.From.Add(fromAddress);
+            message.Subject = subject;
+
+            var toAddress = new MailboxAddress(t.Name, t.Email);
+            message.To.Add(toAddress);
+
+            var bb = new BodyBuilder
+            {
+                HtmlBody = BuildHtmlEmail(t.Name, companyName, subject, htmlBody)
+            };
+            message.Body = bb.ToMessageBody();
+
+            try
+            {
+                await smtp.SendAsync(message);
+            }
+            catch (SmtpCommandException ex)
+            {
+                throw new DomainException($"Il server SMTP ha rifiutato l'email: {ex.Message}");
+            }
         }
-        catch (SmtpCommandException ex)
-        {
-            throw new DomainException($"Il server SMTP ha rifiutato l'email: {ex.Message}");
-        }
+
         await smtp.DisconnectAsync(true);
     }
 
@@ -94,10 +97,12 @@ public class MailService(ISettingsService settingService, IConfiguration configu
             configuration.GetValue<string>("Smtp:Password"));
     }
 
-    private static string BuildHtmlEmail(string companyName, string subject, string bodyText)
+    private static string BuildHtmlEmail(string username, string companyName, string subject, string bodyText)
     {
+        var finalBody = $"Buongiorno {username}\n" + bodyText;
+        finalBody += $"\nCordiali Saluti,\n{companyName}";
         var initial = companyName.Length > 0 ? companyName[..1].ToUpperInvariant() : "G";
-        var paragraphs = bodyText
+        var paragraphs = finalBody
             .Replace("\r\n", "\n")
             .Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Select(line => $"<p style=\"margin:0 0 12px;font-size:14px;line-height:1.6;color:#374151\">{System.Net.WebUtility.HtmlEncode(line)}</p>");

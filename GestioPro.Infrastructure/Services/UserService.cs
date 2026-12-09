@@ -18,13 +18,6 @@ public class UserService(AppDbContext context, IAuditService auditService, ILogi
             .Select(u => MapToDto(u))
             .ToListAsync();
 
-    public async Task<List<UserResponseDTO>> GetUsersToSendEmailAsync()
-        => await context.Users
-            .AsNoTracking()
-            .Where(x => x.EmailNotificationsEnabled && !x.IsDisabled)
-            .Select(u => MapToDto(u))
-            .ToListAsync();
-
     public async Task LogUnauthorizedAsync(Guid? userId, string? username)
         => await loginAuditService.LogAsync(userId, username, "Login", "LoginError", "Credenziali non valide");
 
@@ -64,7 +57,7 @@ public class UserService(AppDbContext context, IAuditService auditService, ILogi
         return MapToDto(user);
     }
 
-    public async Task CreateAsync(UserRequestDTO dto)
+    public async Task<Guid?> CreateAsync(UserRequestDTO dto)
     {
         if (string.IsNullOrWhiteSpace(dto.Password))
         {
@@ -74,9 +67,10 @@ public class UserService(AppDbContext context, IAuditService auditService, ILogi
         }
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
+        var guid = Guid.NewGuid();
         var user = new User
         {
-            Id = Guid.NewGuid(),
+            Id = guid,
             UserRole = dto.UserRole,
             Username = dto.Username,
             Email = dto.Email,
@@ -96,10 +90,12 @@ public class UserService(AppDbContext context, IAuditService auditService, ILogi
         catch (Exception ex)
         {
             await loginAuditService.LogAsync(null, null, "Register", "RegisterError", ex.Message);
+            return null;
         }
 
         await auditService.LogAsync("Create", nameof(User), user.Id.ToString(), newValues: MapToDto(user));
         await loginAuditService.LogAsync(user.Id, user.Username, "Register", "Success", string.Empty);
+        return guid;
     }
 
     public async Task<UserResponseDTO> UpdateForceAsync(Guid id, UserRequestDTO dto)

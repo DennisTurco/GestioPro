@@ -1,4 +1,5 @@
 using GestioPro.Common.DTOs;
+using GestioPro.Common.Enums;
 using GestioPro.Common.Exceptions;
 using GestioPro.Common.Interfaces;
 using GestioPro.Common.Models;
@@ -22,9 +23,12 @@ public class NotificationService(AppDbContext context) : INotificationService
             .AsNoTracking()
             .CountAsync(x => x.CreationDate >= date && x.Description == description);
 
-    public async Task<List<NotificationResponseDTO>> CreateAsync(NotificationRequestDTO dto)
+    public async Task<List<NotificationResponseDTO>> CreateForAllManagerUsersAsync(NotificationRequestDTO dto)
     {
-        var userIds = await context.Users.Select(u => u.Id).ToListAsync();
+        var userIds = await context.Users
+            .Where(x => x.UserRole == UserRole.Admin || x.UserRole == UserRole.Operator)
+            .Select(u => u.Id)
+            .ToListAsync();
 
         var notifications = userIds.Select(userId => new Notification
         {

@@ -28,13 +28,13 @@ public class NotificationController(INotificationService notificationService) : 
     }
 
     /// <summary>
-    /// Create a notification for all the users registered in the system
+    /// Create a notification for all the managers registered in the system
     /// </summary>
     /// <param name="dto">Notification information</param>
     [HttpPost]
-    public async Task<IActionResult> CreateAsync(NotificationRequestDTO dto)
+    public async Task<IActionResult> CreateForManagersAsync(NotificationRequestDTO dto)
     {
-        await notificationService.CreateAsync(dto);
+        await notificationService.CreateForAllManagerUsersAsync(dto);
         return StatusCode(StatusCodes.Status201Created);
     }
 

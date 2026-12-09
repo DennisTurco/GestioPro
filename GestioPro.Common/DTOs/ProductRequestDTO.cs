@@ -13,5 +13,6 @@ public record ProductRequestDTO(
     [MaxLength(1000)] string? Description,
     [Range(0, int.MaxValue)] int? Quantity,
     [Required, Range(0, 100)] int VatPercentage,
-    [Required, Range(0, float.MaxValue)] float Price
+    [Required, Range(0, float.MaxValue)] float Price,
+    [Required] bool IsSuggested
 );

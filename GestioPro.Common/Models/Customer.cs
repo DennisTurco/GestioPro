@@ -10,6 +10,9 @@ public class Customer
     [Key]
     public long Id { get; set; }
 
+    [ForeignKey(nameof(UserId))]
+    public Guid? UserId { get; set; } = null;
+
     public CustomerType CustomerType { get; set; }
 
     [Required]

@@ -22,7 +22,8 @@ const EMPTY_FORM: ProductRequest = {
   quantity: 0,
   vatPercentage: 22,
   price: 0,
-  totalAmount: 0
+  totalAmount: 0,
+  isSuggested: false
 }
 
 export default function Prodotti() {
@@ -114,7 +115,8 @@ export default function Prodotti() {
       quantity: product.quantity ?? 0,
       vatPercentage: product.vatPercentage,
       price: product.price,
-      totalAmount: getTotalAmount(product.price || 0, product.vatPercentage || 0)
+      totalAmount: getTotalAmount(product.price || 0, product.vatPercentage || 0),
+      isSuggested: product.isSuggested
     })
     setModalOpen(true)
   }
@@ -180,7 +182,7 @@ export default function Prodotti() {
   }
 
   function exportCsv() {
-    const headers = ['Tipo', 'Nome', 'Codice', 'EAN', 'Categoria', 'Stato', 'Quantità', 'IVA%', 'Prezzo']
+    const headers = ['Tipo', 'Nome', 'Codice', 'EAN', 'Categoria', 'Stato', 'Quantità', 'IVA%', 'Prezzo', 'Suggerito']
     const rows = filtered.map(p => [
       ITEM_TYPE_INFO[p.itemType].text,
       p.name,
@@ -191,6 +193,7 @@ export default function Prodotti() {
       p.quantity ?? '',
       p.vatPercentage,
       p.price,
+      p.isSuggested
     ])
     const csv = [headers, ...rows]
       .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
@@ -544,7 +547,20 @@ export default function Prodotti() {
               />
             </div>
           </div>
+
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">Suggerito ai clienti</label>
+              <input
+                type="checkbox"
+                checked={form.isSuggested}
+                onChange={(e) => setForm((f) => ({ ...f, isSuggested: e.target.checked }))}
+                />
+                {' '}Suggerito
+              </div>
+          </div>
         </div>
+
       </Modal>
 
       <ConfirmModal

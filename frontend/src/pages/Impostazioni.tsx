@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { SettingsAPI, ClientiAPI } from '../services/api'
+import { invalidateCompanyName } from '../hooks/useCompanyName'
 import { UserRole, type Setting } from '../types'
 import { useToast } from '../context/ToastContext'
 import { useAuth } from '../context/AuthContext'
@@ -93,6 +94,7 @@ export default function Impostazioni() {
       const changed = SETTING_CODES.filter(code => values[code] !== original[code])
       await Promise.all(changed.map(code => SettingsAPI.update(code, values[code] ?? '')))
       setOriginal({ ...values })
+      if (changed.includes('CompanyName')) invalidateCompanyName()
       showToast('Impostazioni salvate con successo', 'success')
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Errore durante il salvataggio', 'error')
@@ -337,7 +339,7 @@ export default function Impostazioni() {
                 </tr>
                 <tr>
                   <td style={{ padding: '6px 0', color: 'var(--color-text-muted)' }}>Versione</td>
-                  <td style={{ padding: '6px 0' }}>0.8.0-beta</td>
+                  <td style={{ padding: '6px 0' }}>0.9.0-beta</td>
                 </tr>
                 {user && (
                   <>

@@ -1,0 +1,20 @@
+using GestioPro.Common.Enums;
+
+namespace GestioPro.Common.DTOs;
+
+public record PortalDashboardDTO(
+    string Name,
+    string Surname,
+    string? CompanyName,
+    string Email,
+    string Phone,
+    string? Address,
+    string? City,
+    string? Province,
+    PortalContractDTO? Contract,
+    List<PortalProductDTO> SuggestedProducts
+);
+
+public record PortalContractDTO(string Title, string Number, DateOnly EndDate, string Status);
+
+public record PortalProductDTO(long Id, string Name, string? Description, ItemType ItemType);

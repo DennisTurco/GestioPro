@@ -7,10 +7,13 @@ using GestioPro.Common.Models;
 using GestioPro.Infrastructure.Data;
 using GestioPro.Infrastructure.Extensions;
 using Microsoft.EntityFrameworkCore;
+using StringKit;
+using idunno.Password;
+using GestioPro.Common;
 
 namespace GestioPro.Infrastructure.Services;
 
-public class CustomerService(AppDbContext context, IAuditService auditService) : ICustomerService
+public class CustomerService(AppDbContext context, IAuditService auditService, IUserService userService, IMailService mailService) : ICustomerService
 {
     public async Task<List<CustomerResponseDTO>> GetAllAsync()
     {
@@ -21,6 +24,7 @@ public class CustomerService(AppDbContext context, IAuditService auditService) :
             .Where(c => !c.IsDisabled)
             .Select(c => new CustomerResponseDTO(
                 c.Id,
+                c.UserId,
                 c.CustomerType,
                 c.Name,
                 c.Surname,
@@ -99,6 +103,43 @@ public class CustomerService(AppDbContext context, IAuditService auditService) :
         await auditService.LogAsync("Create", nameof(Customer), entity.Id.ToString(), newValues: created);
 
         return created;
+    }
+
+
+    public async Task<CustomerResponseDTO> CreateUserWithRandomPasswordUpdateAndGetAsync(CustomerRequestDTO dto, long id)
+    {
+        if (!await mailService.IsConfiguredAsync())
+            throw new InvalidOperationException("Impossibile creare un utenza se il server SMTP non risulta configurato");
+
+        var customer = await context.Customers
+            .FirstOrDefaultAsync(x => x.Id == id) ?? throw new EntityNotFoundException("Customer not found");
+
+        var generatedPassword = PasswordGenerator.Generate(8, 1, 2, false, false);
+
+        if (generatedPassword is string password)
+        {
+            var user = new UserRequestDTO(
+                UserRole.Customer,
+                $"{NormilizeForUsername(dto.Surname)}.{NormilizeForUsername(dto.Name)}",
+                dto.Email,
+                password,
+                dto.Name,
+                dto.Surname,
+                true
+            );
+            var guid = await userService.CreateAsync(user);
+            customer.UserId = guid ?? throw new DomainException("Errore durante la creazione utenza");
+            await context.SaveChangesAsync();
+
+            var message = NotificationMessages.NewUserCreated(user.Email, password);
+            await mailService.SendEmailAsync([new Address(user.Username, user.Email)], message.Summary, message.Description ?? "");
+        }
+        else
+        {
+            throw new DomainException("Errore durante la creazione utenza, impossibile generare la password");
+        }
+
+        return await UpdateAsync(id, dto);
     }
 
     public async Task<CustomerResponseDTO> UpdateAsync(long id, CustomerRequestDTO dto)
@@ -192,6 +233,7 @@ public class CustomerService(AppDbContext context, IAuditService auditService) :
     private static CustomerResponseDTO MapToDto(Customer c, int quotationCount = 0, int contractCount = 0)
         => new(
             c.Id,
+            c.UserId,
             c.CustomerType,
             c.Name,
             c.Surname,
@@ -221,4 +263,12 @@ public class CustomerService(AppDbContext context, IAuditService auditService) :
         c.Country, c.Region, c.City, c.Province, c.Address,
         c.VatNumber, c.CompanyName, c.TaxCode, c.Landline,
         c.Lat, c.Lon, c.Notes);
+
+    private static string NormilizeForUsername(string name)
+    {
+        string normilized = name.RemoveDiacritics();
+        if (normilized.Length > 10)
+            normilized = normilized.Truncate(10);
+        return normilized.RemoveDiacritics().RemoveSpecialChars().ToLower();
+    }
 }
