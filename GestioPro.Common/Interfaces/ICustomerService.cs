@@ -8,5 +8,6 @@ public interface ICustomerService
     Task<CustomerResponseDTO?> GetByIdAsync(long id);
     Task<CustomerResponseDTO> CreateAsync(CustomerRequestDTO dto);
     Task<CustomerResponseDTO> UpdateAsync(long id, CustomerRequestDTO dto);
+    Task<CustomerResponseDTO> CreateUserWithRandomPasswordUpdateAndGetAsync(CustomerRequestDTO dto, long id);
     Task DeleteAsync(long id);
 }

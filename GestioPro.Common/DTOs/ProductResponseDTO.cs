@@ -15,5 +15,6 @@ public record ProductResponseDTO(
     int? Quantity,
     int VatPercentage,
     float Price,
-    bool IsDisabled
+    bool IsDisabled,
+    bool IsSuggested
 );

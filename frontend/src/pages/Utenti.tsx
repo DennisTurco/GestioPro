@@ -21,11 +21,13 @@ const EMPTY_FORM: UserCreateRequest = {
 export default function Utenti() {
   const { showToast } = useToast();
 
-  const [users, setUsers] = useState<User[]>([]);
+  const [managerUsers, setManagerUsers] = useState<User[]>([]);
+  const [customerUsers, setCustomerUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, _] = useState(false);
 
-  const [search, setSearch] = useState('')
+  const [searchManagers, setSearchManagers] = useState('')
+  const [searchCustomers, setSearchCustomers] = useState('')
   const [roleFilter, setRoleFilter] = useState<UserRole | ''>('')
 
     const [modalOpen, setModalOpen] = useState(false)
@@ -39,17 +41,22 @@ export default function Utenti() {
         confirm: '',
     })
 
-    const [page, setPage] = useState(1)
-    const pageSize = 20
-
   useEffect(() => {
     document.title = "Utenti | GestioPro";
     loadUsers();
   }, []);
 
+  const [pageManagers, setPageManagers] = useState(1)
+  const [pageCustomers, setPageCustomers] = useState(1)
+  const pageSize = 20
+
   useEffect(() => {
-    setPage(1)
-  }, [search, roleFilter])
+    setPageManagers(1)
+  }, [searchManagers, roleFilter])
+
+  useEffect(() => {
+    setPageCustomers(1)
+  }, [searchCustomers])
 
   if (loading) {
     return (
@@ -71,7 +78,8 @@ export default function Utenti() {
     setLoading(true);
     try {
       const users = await UserAPI.getAll();
-      setUsers(users);
+      setManagerUsers(users.filter((f) => f.userRole === UserRole.Admin || f.userRole === UserRole.Operator));
+      setCustomerUsers(users.filter((f) => f.userRole === UserRole.Customer));
     } catch (err: unknown) {
       showToast(
         err instanceof Error
@@ -142,9 +150,7 @@ export default function Utenti() {
     try {
       if (editTarget) {
         const updated = await UserAPI.updateForced(editTarget.id, payload);
-        setUsers((prev) =>
-          prev.map((c) => (c.id === editTarget.id ? updated : c)),
-        );
+        replaceUser(updated);
         showToast("Utente aggiornato", "success");
       } else {
         await UserAPI.create(payload);
@@ -162,6 +168,13 @@ export default function Utenti() {
     }
   }
 
+  // the edited user can be in either list (system users or customers)
+  function replaceUser(updated: User) {
+    const swap = (prev: User[]) => prev.map((u) => (u.id === updated.id ? updated : u));
+    setManagerUsers(swap);
+    setCustomerUsers(swap);
+  }
+
   async function handlePasswordReset() {
     const valid = await passwordValidation();
     if (!valid) return;
@@ -169,9 +182,7 @@ export default function Utenti() {
     setSaving(true);
     try {
       const updated = await UserAPI.updatePswForced(editTarget.id, pwForm.pwd);
-      setUsers((prev) =>
-        prev.map((c) => (c.id === editTarget.id ? updated : c)),
-      );
+      replaceUser(updated);
       showToast("Password aggiornata", "success");
       closeModalPassword();
     } catch (err: unknown) {
@@ -200,9 +211,9 @@ export default function Utenti() {
     return true
   }
 
-  function exportCsv() {
+  function exportManagersCsv() {
     const header = ["Ruolo", "Nome", "Cognome", "Username", "Email", "DataCreazione", "DataUltimaModifica", "Attivo", "NotificheAttive"];
-    const rows = filtered.map((u) => [
+    const rows = managersFiltered.map((u) => [
       `"${u.userRole.toString().replace(/"/g, '""')}"`,
       `"${u.name.replace(/"/g, '""')}"`,
       `"${u.surname.replace(/"/g, '""')}"`,
@@ -218,13 +229,35 @@ export default function Utenti() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "utenti.csv";
+    a.download = "utenti_di_sistema.csv";
     a.click();
     URL.revokeObjectURL(url);
   }
 
-  const filtered = users.filter((u) => {
-    const q = search.toLowerCase();
+  function exportCustomersCsv() {
+    const header = ["Nome", "Cognome", "Username", "Email", "DataCreazione", "DataUltimaModifica", "Attivo", "NotificheAttive"];
+    const rows = customersFiltered.map((u) => [
+      `"${u.name.replace(/"/g, '""')}"`,
+      `"${u.surname.replace(/"/g, '""')}"`,
+      `"${u.username.replace(/"/g, '""')}"`,
+      `"${u.email.replace(/"/g, '""')}"`,
+      `"${formatDate(u.createdDate)}"`,
+      `"${formatDate(u.lastUpdateDate)}"`,
+      `"${!u.isDisabled}"`,
+      `"${u.emailNotificationsEnabled}"`,
+    ]);
+    const csv = [header.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "utenti_clienti.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const managersFiltered = managerUsers.filter((u) => {
+    const q = searchManagers.toLowerCase();
     if (roleFilter !== '' && u.userRole !== roleFilter) return false;
     return (
       u.name.toLowerCase().includes(q) ||
@@ -234,12 +267,31 @@ export default function Utenti() {
     );
   });
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const paginated = filtered.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize,
+   const customersFiltered = customerUsers.filter((u) => {
+    const q = searchCustomers.toLowerCase();
+    return (
+      u.name.toLowerCase().includes(q) ||
+      u.surname.toLowerCase().includes(q) ||
+      u.email.toLocaleLowerCase().includes(q) ||
+      u.username.toLocaleLowerCase().includes(q)
+    );
+  });
+
+    const totalManagersPages = Math.max(1, Math.ceil(managersFiltered.length / pageSize));
+  const currentManagersPage = Math.min(pageManagers, totalManagersPages);
+  const paginatedManagers = managersFiltered.slice(
+    (currentManagersPage - 1) * pageSize,
+    currentManagersPage * pageSize,
   );
+
+  const totalCustomersPages = Math.max(1, Math.ceil(customersFiltered.length / pageSize));
+  const currentCustomersPage = Math.min(pageCustomers, totalCustomersPages);
+  const paginatedCustomers = customersFiltered.slice(
+    (currentCustomersPage - 1) * pageSize,
+    currentCustomersPage * pageSize,
+  );
+
+  const filteringManagers = searchManagers !== '' || roleFilter !== '';
 
   return (
     <div>
@@ -252,129 +304,201 @@ export default function Utenti() {
         </div>
       </div>
 
-      <div className="grid-2 mb-24">
+      <div className="grid-3 mb-24">
         <div className="kpi-card">
           <div className="kpi-icon"><i className="fa-solid fa-user-shield" /></div>
           <div className="kpi-label">Amministratori attivi</div>
-          <div className="kpi-value">{users.filter(x => x.userRole === UserRole.Admin && !x.isDisabled).length}</div>
+          <div className="kpi-value">{managerUsers.filter(x => x.userRole === UserRole.Admin && !x.isDisabled).length}</div>
           <div className="kpi-delta">&nbsp;</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-icon"><i className="fa-solid fa-user-tie" /></div>
           <div className="kpi-label">Operatori attivi</div>
-          <div className="kpi-value">{users.filter(x => x.userRole === UserRole.Operator && !x.isDisabled).length}</div>
+          <div className="kpi-value">{managerUsers.filter(x => x.userRole === UserRole.Operator && !x.isDisabled).length}</div>
+          <div className="kpi-delta">&nbsp;</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-icon"><i className="fa-solid fa-user" /></div>
+          <div className="kpi-label">Clienti attivi</div>
+          <div className="kpi-value">{customerUsers.filter(x => !x.isDisabled).length}</div>
           <div className="kpi-delta">&nbsp;</div>
         </div>
       </div>
 
-      <div className="filter-bar">
-        <div className="search-bar">
-          <i className="fa-solid fa-magnifying-glass search-icon" />
-          <input
-            type="text"
+             {/* UTENTI DI SISTEMA */}
+      <div className="card table-card mb-24">
+        <div className="card-header">
+          <span><i className="fa-solid fa-user-shield" /> Utenti di sistema</span>
+        </div>
+        <div className="toolbar">
+          <div className="search-bar">
+            <i className="fa-solid fa-magnifying-glass search-icon" />
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Cerca per nome, username o email..."
+              autoComplete="off"
+              value={searchManagers}
+              onChange={(e) => setSearchManagers(e.target.value)}
+            />
+          </div>
+          <select
             className="form-control"
-            placeholder="Cerca..."
-            autoComplete="off"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value === '' ? '' : Number(e.target.value) as UserRole)}
+          >
+            <option value="">Tutti i ruoli</option>
+            <option value={UserRole.Admin}>Admin</option>
+            <option value={UserRole.Operator}>Operatore</option>
+          </select>
+          <div className="toolbar-right">
+            <button className="btn btn-ghost btn-sm" onClick={exportManagersCsv} title="Esporta CSV">
+              <i className="fa-solid fa-download" /> Esporta
+            </button>
+          </div>
+        </div>
+
+        {managersFiltered.length === 0 ? (
+          <EmptyState
+            message={filteringManagers ? "Nessun utente trovato" : "Nessun utente presente"}
+            actionLabel={!filteringManagers ? "Nuovo utente" : undefined}
+            onAction={!filteringManagers ? openCreate : undefined}
           />
-        </div>
-        <select
-          className="form-control"
-          style={{ width: 160 }}
-          value={roleFilter}
-          onChange={(e) => setRoleFilter(e.target.value === '' ? '' : Number(e.target.value) as UserRole)}
-        >
-          <option value="">Tutti i ruoli</option>
-          <option value={UserRole.Admin}>Admin</option>
-          <option value={UserRole.Operator}>Operatore</option>
-        </select>
-        <div className="toolbar-right">
-          <button className="btn btn-ghost btn-sm" onClick={exportCsv} title="Esporta CSV">
-            <i className="fa-solid fa-download" /> Esporta
-          </button>
-        </div>
+        ) : (
+          <>
+            <div className="table-wrapper">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th className="col-center">Ruolo</th>
+                    <th>Username</th>
+                    <th>Email</th>
+                    <th>Nome</th>
+                    <th>Cognome</th>
+                    <th>Data creazione</th>
+                    <th>Data modifica</th>
+                    <th className="col-center">Attivo</th>
+                    <th className="col-center">Notifiche email</th>
+                    <th className="col-actions">Azioni</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedManagers.map((usr) => (
+                    <tr key={usr.id}>
+                      <td className="col-center">
+                        <i className={usr.userRole === UserRole.Admin ? "fa-solid fa-user-shield" : "fa-solid fa-user-tie"} />
+                      </td>
+                      <td><strong>{usr.username}</strong></td>
+                      <td>{usr.email}</td>
+                      <td>{usr.name}</td>
+                      <td>{usr.surname}</td>
+                      <td>{formatDate(usr.createdDate)}</td>
+                      <td>{formatDate(usr.lastUpdateDate)}</td>
+                      <td className="col-center">
+                        <i className={usr.isDisabled ? "fa-solid fa-circle-xmark icon-no" : "fa-solid fa-circle-check icon-yes"} />
+                      </td>
+                      <td className="col-center">
+                        <i className={usr.emailNotificationsEnabled ? "fa-solid fa-circle-check icon-yes" : "fa-solid fa-circle-xmark icon-no"} />
+                      </td>
+                      <td className="col-actions">
+                        <div className="row-actions">
+                          <button className="btn btn-ghost btn-sm btn-icon" title="Modifica" disabled={usr.userRole === UserRole.Admin} onClick={() => openEdit(usr)}>
+                            <i className="fa-solid fa-pen" />
+                          </button>
+                          <button className="btn btn-ghost btn-sm btn-icon btn-icon-warning" title="Resetta la password" disabled={usr.userRole === UserRole.Admin} onClick={() => openPasswordReset(usr)}>
+                            <i className="fa-solid fa-key" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <TablePagination page={currentManagersPage} totalPages={totalManagersPages} totalItems={managersFiltered.length} pageSize={pageSize} itemLabel="utenti" onPageChange={setPageManagers} />
+          </>
+        )}
       </div>
 
-      {loading ? (
-        <div className="loading-wrapper">
-          <span className="spinner" />
+      {/* UTENTI CLIENTI */}
+      <div className="card table-card">
+        <div className="card-header">
+          <span><i className="fa-solid fa-user" /> Utenti clienti</span>
         </div>
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          message={
-            search ? "Nessun utente trovato" : "Nessun utente presente"
-          }
-          actionLabel={!search ? "Nuovo utente" : undefined}
-          onAction={!search ? openCreate : undefined}
-        />
-      ) : (
-        <div className="table-card">
-          <div className="table-wrapper">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th className="col-center">Ruolo</th>
-                  <th>Username</th>
-                  <th>Email</th>
-                  <th>Nome</th>
-                  <th>Cognome</th>
-                  <th>Data creazione</th>
-                  <th>Data modifica</th>
-                  <th className="col-center">Attivo</th>
-                  <th className="col-center">Notifiche email</th>
-                  <th className="col-actions">Azioni</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paginated.map((usr) => (
-                  <tr key={usr.id}>
-                    <td className="col-center">
-                      <i className={usr.userRole == UserRole.Admin ? "fa-solid fa-user-shield" : "fa-solid fa-user-tie"}></i>
-                    </td>
-                    <td>
-                      <strong>{usr.username}</strong>
-                    </td>
-                    <td>{usr.email}</td>
-                    <td>{usr.name}</td>
-                    <td>{usr.surname}</td>
-                    <td>{formatDate(usr.createdDate)}</td>
-                    <td>{formatDate(usr.lastUpdateDate)}</td>
-                    <td className="col-center">
-                      <i className={usr.isDisabled ? "fa-solid fa-circle-xmark icon-no" : "fa-solid fa-circle-check icon-yes"} />
-                    </td>
-                    <td className="col-center">
-                      <i className={usr.emailNotificationsEnabled ? "fa-solid fa-circle-check icon-yes" : "fa-solid fa-circle-xmark icon-no"} />
-                    </td>
-                    <td className="col-actions">
-                      <div className="row-actions">
-                        <button
-                          className="btn btn-ghost btn-sm btn-icon"
-                          title="Modifica"
-                          disabled={usr.userRole == UserRole.Admin}
-                          onClick={() => openEdit(usr)}
-                        >
-                          <i className="fa-solid fa-pen" />
-                        </button>
-                        <button
-                          className="btn btn-ghost btn-sm btn-icon btn-icon-warning"
-                          title="Resetta la password"
-                          disabled={usr.userRole == UserRole.Admin}
-                          onClick={() => openPasswordReset(usr)}
-                        >
-                          <i className="fa-solid fa-key" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <div className="toolbar">
+          <div className="search-bar">
+            <i className="fa-solid fa-magnifying-glass search-icon" />
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Cerca per nome, username o email..."
+              autoComplete="off"
+              value={searchCustomers}
+              onChange={(e) => setSearchCustomers(e.target.value)}
+            />
           </div>
-          <TablePagination page={currentPage} totalPages={totalPages} totalItems={filtered.length} pageSize={pageSize} itemLabel="utenti" onPageChange={setPage} />
+          <div className="toolbar-right">
+            <button className="btn btn-ghost btn-sm" onClick={exportCustomersCsv} title="Esporta CSV">
+              <i className="fa-solid fa-download" /> Esporta
+            </button>
+          </div>
         </div>
-      )}
 
+        {customersFiltered.length === 0 ? (
+          <EmptyState message={searchCustomers ? "Nessun utente trovato" : "Nessun utente cliente presente"} />
+        ) : (
+          <>
+            <div className="table-wrapper">
+              <table className="data-table">
+                                <thead>
+                  <tr>
+                    <th>Username</th>
+                    <th>Email</th>
+                    <th>Nome</th>
+                    <th>Cognome</th>
+                    <th>Data creazione</th>
+                    <th>Data modifica</th>
+                    <th className="col-center">Attivo</th>
+                    <th className="col-center">Notifiche email</th>
+                    <th className="col-actions">Azioni</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedCustomers.map((usr) => (
+                    <tr key={usr.id}>
+                      <td><strong>{usr.username}</strong></td>
+                      <td>{usr.email}</td>
+                      <td>{usr.name}</td>
+                      <td>{usr.surname}</td>
+                      <td>{formatDate(usr.createdDate)}</td>
+                      <td>{formatDate(usr.lastUpdateDate)}</td>
+                      <td className="col-center">
+                        <i className={usr.isDisabled ? "fa-solid fa-circle-xmark icon-no" : "fa-solid fa-circle-check icon-yes"} />
+                      </td>
+                      <td className="col-center">
+                        <i className={usr.emailNotificationsEnabled ? "fa-solid fa-circle-check icon-yes" : "fa-solid fa-circle-xmark icon-no"} />
+                      </td>
+                      <td className="col-actions">
+                        <div className="row-actions">
+                          <button className="btn btn-ghost btn-sm btn-icon" title="Modifica" onClick={() => openEdit(usr)}>
+                            <i className="fa-solid fa-pen" />
+                          </button>
+                          <button className="btn btn-ghost btn-sm btn-icon btn-icon-warning" title="Resetta la password" onClick={() => openPasswordReset(usr)}>
+                            <i className="fa-solid fa-key" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <TablePagination page={currentCustomersPage} totalPages={totalCustomersPages} totalItems={customersFiltered.length} pageSize={pageSize} itemLabel="utenti" onPageChange={setPageCustomers} />
+          </>
+        )}
+      </div>
+
+      {/* EDIT MODAL */}
       <Modal
         isOpen={modalOpen}
         onClose={closeModal}
@@ -461,20 +585,23 @@ export default function Utenti() {
             onChange={(e) => setForm((f) => ({ ...f, surname: e.target.value }))}
           />
         </div>
-        <div className="form-group">
-          <label className="form-label" htmlFor="usr-role">
-            Ruolo
-          </label>
-          <select
-            id="usr-role"
-            className="form-control"
-            value={form.userRole}
-            onChange={(e) => setForm((f) => ({ ...f, userRole: Number(e.target.value) as UserRole }))}
-          >
-            <option value={UserRole.Admin}>Admin</option>
-            <option value={UserRole.Operator}>Operatore</option>
-          </select>
-        </div>
+        {/* i clienti hanno sempre il ruolo Cliente: non si cambia da qui */}
+        {form.userRole !== UserRole.Customer && (
+            <div className="form-group" >
+                <label className="form-label" htmlFor="usr-role">
+                    Ruolo
+                </label>
+                <select
+                    id="usr-role"
+                    className="form-control"
+                    value={form.userRole}
+                    onChange={(e) => setForm((f) => ({ ...f, userRole: Number(e.target.value) as UserRole }))}
+                >
+                    <option value={UserRole.Admin}>Admin</option>
+                    <option value={UserRole.Operator}>Operatore</option>
+                </select>
+            </div>
+        )}
         <div className="form-group">
           <label className="form-label">
             <input

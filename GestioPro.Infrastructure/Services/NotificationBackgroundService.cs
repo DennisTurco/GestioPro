@@ -1,5 +1,4 @@
 using GestioPro.Common;
-using GestioPro.Common.DTOs;
 using GestioPro.Common.Enums;
 using GestioPro.Common.Interfaces;
 using Microsoft.Extensions.Configuration;
@@ -54,7 +53,13 @@ public class NotificationBackgroundService(
                 if (count > 0)
                     continue;
 
-                await notificationService.CreateAsync(notificationRequest);
+                await notificationService.CreateForAllManagerUsersAsync(notificationRequest);
+
+                // send user to te customer
+                notificationRequest = NotificationMessages.ContractExpirationToCustomer(contract.Title, contract.Number, contract.EndDate);
+                if (await contractService.GetUserIdByContractIdAsync(contract.Id) is Guid userId)
+                    await notificationService.CreateByUserIdAsync(notificationRequest, userId);
+
                 logger.LogInformation("Expiration notification sent for contract: {ContractTitle}", contract.Title);
             }
 

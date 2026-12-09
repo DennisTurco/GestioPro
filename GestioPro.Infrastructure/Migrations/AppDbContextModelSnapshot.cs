@@ -239,6 +239,9 @@ namespace GestioPro.Infrastructure.Migrations
                     b.Property<string>("TaxCode")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("VatNumber")
                         .HasColumnType("text");
 
@@ -455,6 +458,9 @@ namespace GestioPro.Infrastructure.Migrations
                         .HasColumnType("text");
 
                     b.Property<bool>("IsDisabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSuggested")
                         .HasColumnType("boolean");
 
                     b.Property<byte>("ItemType")

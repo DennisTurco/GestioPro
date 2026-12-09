@@ -7,10 +7,9 @@ public interface IUserService
     Task<List<UserResponseDTO>> GetAllAsync();
     Task LogUnauthorizedAsync(Guid? userId, string username = "");
     Task LogoutAsync(Guid userId);
-    Task<List<UserResponseDTO>> GetUsersToSendEmailAsync();
     Task<UserResponseDTO?> LoginByIdAsync(Guid id);
     Task<UserResponseDTO?> GetByIdAsync(Guid id);
-    Task CreateAsync(UserRequestDTO dto);
+    Task<Guid?> CreateAsync(UserRequestDTO dto);
     Task<UserResponseDTO> UpdateForceAsync(Guid id, UserRequestDTO dto);
     Task<UserResponseDTO> UpdateAsync(Guid id, UserUpdateDTO dto);
     Task<UserResponseDTO> UpdatePasswordAsync(Guid id, string oldPassword, string newPassword);

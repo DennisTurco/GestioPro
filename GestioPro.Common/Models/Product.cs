@@ -45,4 +45,7 @@ public class Product
 
     [Required]
     public bool IsDisabled { get; set; } = false; // soft delete
+
+    [Required]
+    public bool IsSuggested { get; set; } = false;
 }

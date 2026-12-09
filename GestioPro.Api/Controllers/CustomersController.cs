@@ -47,6 +47,22 @@ public class CustomersController(ICustomerService customerService) : ControllerB
     }
 
     /// <summary>
+    /// Create the user for the customer
+    /// </summary>
+    /// <param name="dto">Customer information</param>
+    /// <param name="id">Customer ID</param>
+    [HttpPut("create-user/{id:long}")]
+    public async Task<IActionResult> CreateUser([FromBody] CustomerRequestDTO dto, long id)
+    {
+        var updated = await customerService.CreateUserWithRandomPasswordUpdateAndGetAsync(dto, id);
+
+        if (updated is null)
+            return NotFound();
+
+        return Ok(updated);
+    }
+
+    /// <summary>
     /// Update a customer
     /// </summary>
     /// <param name="id">Customer ID</param>

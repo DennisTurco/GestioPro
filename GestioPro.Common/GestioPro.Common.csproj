@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="idunno.Password.Generator" Version="2.0.0" />
     <PackageReference Include="ItalianFiscalKit" Version="2.0.0" />
     <PackageReference Include="StringKit" Version="1.1.0" />
   </ItemGroup>

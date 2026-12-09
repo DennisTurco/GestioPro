@@ -4,6 +4,7 @@ namespace GestioPro.Common.DTOs;
 
 public record CustomerResponseDTO(
     long Id,
+    Guid? UserId,
     CustomerType CustomerType,
     string Name,
     string Surname,

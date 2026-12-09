@@ -72,6 +72,7 @@ export const ClientiAPI = {
     getAll: () => apiFetch<Customer[]>('/customers'),
     getById: (id: number) => apiFetch<Customer>(`/customers/${id}`),
     create: (data: CustomerRequest) => apiFetch<Customer>('/customers', { method: 'POST', body: JSON.stringify(data) }),
+    createUser: (data: CustomerRequest, id: number) => apiFetch<Customer>(`/customers/create-user/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
     update: (id: number, data: CustomerRequest) => apiFetch<Customer>(`/customers/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
     delete: (id: number) => apiFetch<null>(`/customers/${id}`, { method: 'DELETE' }),
 }
@@ -109,6 +110,9 @@ export const SettingsAPI = {
     getAll: () => apiFetch<Setting[]>('/settings'),
     update: (code: string, value: string) => apiFetch<null>(`/settings/${code}`, { method: 'PUT', body: JSON.stringify({ value }) }),
     getSmtp: ()                          => apiFetch<SmtpSettings>('/settings/smtp'),
+    // URL dell'immagine, da usare direttamente come <img src>: risponde 404 se non c'è un logo
+    iconUrl: `${API_BASE}/settings/icon`,
+    getCompanyName: ()                   => apiFetch<string>('/settings/company-name'),
     updateSmtp: (data: SmtpSettingsRequest) => apiFetch<SmtpSettings>('/settings/smtp', { method: 'PUT', body: JSON.stringify(data) }),
     testSmtp: (data: SmtpSettingsRequest)   => apiFetch<{ sentTo: string }>('/settings/smtp/test', { method: 'POST', body: JSON.stringify(data) }),
 }

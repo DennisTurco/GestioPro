@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { useNavigate, Navigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { SettingsAPI } from '../services/api'
+import { useCompanyName } from '../hooks/useCompanyName'
 
 type Form = 'login' | 'register'
 
 export default function Login() {
   const auth = useAuth()
   const navigate = useNavigate()
+  const companyName = useCompanyName()
 
   const [form, _] = useState<Form>('login')
   const [loading, setLoading] = useState(false)
@@ -204,8 +207,16 @@ export default function Login() {
       </div>
 
       <div className="login-brand">
-        <img src="/icon.svg" alt="GestioPro" className="brand-logo" />
-        <h1>GestioPro</h1>
+        <img
+          src={SettingsAPI.iconUrl}
+          alt={companyName}
+          className="brand-logo"
+          onError={e => {
+            // nessun logo personalizzato (404): torna all'icona di default
+            if (!e.currentTarget.src.endsWith('/icon.svg')) e.currentTarget.src = '/icon.svg'
+          }}
+        />
+        <h1>{companyName}</h1>
         <p>La gestione della tua attività, semplificata: clienti, preventivi, contratti e prodotti in un unico posto.</p>
         <ul className="brand-features">
           <li><i className="fa-solid fa-receipt" /> Preventivi professionali in pochi click</li>

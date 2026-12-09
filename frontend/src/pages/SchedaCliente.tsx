@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { ClientiAPI, QuotationAPI, ContractAPI, SettingsAPI, ProductAPI, LocationAPI, CustomerDocumentAPI } from '../services/api'
-import type { Contract, ContractRequest, Customer, CustomerRequest, CustomerDocument, Product, Quotation, QuotationRequest, Setting } from '../types'
+import { Contract, ContractRequest, Customer, CustomerRequest, CustomerDocument, Product, Quotation, QuotationRequest, Setting, UserCreateRequest, UserRole } from '../types'
 import { QuotationStatus, ContractType, QUOTATION_STATUS_INFO, CUSTOMER_TYPE_LABEL, CONTRACT_TYPE_LABEL, CONTRACT_STATUS_CLS } from '../types'
 import { fixPercentageValueIfOutOfBoundary, formatCurrency, getTotalAmount, normalizeDecimalInput } from '../utils/currency'
 import { formatDate } from '../utils/date'
@@ -43,11 +43,13 @@ export default function SchedaCliente() {
   const [notesSaving, setNotesSaving] = useState(false)
 
   const [editModalOpen, setEditModalOpen] = useState(false)
+  const [createUserModalOpen, setCreateUserModalOpen] = useState(false)
   const [editForm, setEditForm] = useState<Partial<CustomerRequest>>({})
   const [editSaving, setEditSaving] = useState(false)
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [deleteLoading, setDeleteLoading] = useState(false)
+  const [createLoading, setCreateLoading] = useState(false)
 
   const [quotationModalOpen, setQuotationModalOpen] = useState(false)
   const [editingQuotation, setEditingQuotation] = useState<Quotation | null>(null)
@@ -304,6 +306,11 @@ export default function SchedaCliente() {
     setEditModalOpen(true)
   }
 
+  async function createUserModal() {
+    if (!customer) return
+    setCreateUserModalOpen(true)
+  }
+
   async function handleEditSave() {
     if (!customer) return
     setEditSaving(true)
@@ -331,6 +338,35 @@ export default function SchedaCliente() {
       showToast(err instanceof Error ? err.message : 'Errore nel salvataggio', 'error')
     } finally {
       setEditSaving(false)
+    }
+  }
+
+  async function handleCreateUser() {
+    if (!customer) return
+    setCreateLoading(true)
+    try {
+      const payload: CustomerRequest = {
+        customerType: customer.customerType,
+        name: customer.name,
+        surname: customer.surname,
+        email: customer.email,
+        phone: customer.phone,
+        companyName: customer.companyName,
+        vatNumber: customer.vatNumber,
+        taxCode: customer.taxCode,
+        city: customer.city,
+        province: customer.province,
+        address: customer.address,
+        notes: customer.notes,
+      }
+      const CustomerWithUser = await ClientiAPI.createUser(payload, customer.id)
+      setCustomer(CustomerWithUser)
+      showToast('Utenza del cliente creata', 'success')
+      setCreateUserModalOpen(false)
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Errore durante la creazione dell\'utenza', 'error')
+    } finally {
+      setCreateLoading(false)
     }
   }
 
@@ -706,6 +742,10 @@ export default function SchedaCliente() {
           Clienti
         </button>
         <div className="row-actions">
+          <button className="btn btn-ghost btn-sm btn-icon-primary" disabled={customer.userId !== null} onClick={createUserModal}>
+            <i className="fa-solid fa-user-plus" style={{ marginRight: 6 }} />
+            Crea L'utenza
+          </button>
           <button className="btn btn-ghost btn-sm" onClick={openEditCustomer}>
             <i className="fa-solid fa-pen" style={{ marginRight: 6 }} />
             Modifica
@@ -1351,6 +1391,18 @@ export default function SchedaCliente() {
           </div>
         </div>
       </Modal>
+
+      {/* ── CREAZIONE UTENZA ── */}
+      <ConfirmModal
+        isOpen={createUserModalOpen}
+        onClose={() => setCreateUserModalOpen(false)}
+        onConfirm={handleCreateUser}
+        loading={createLoading}
+        title="Conferma creazione utenza"
+        buttonText="Crea Utenza"
+        danger={false}
+        message={createUserModalOpen ? `Crea l'utenza automaticamente per il cliente? Le credenziali di accesso verranno inviate per email all\'utente` : ''}
+      />
 
       <ConfirmModal
         isOpen={deleteModalOpen}

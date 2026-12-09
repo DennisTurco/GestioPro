@@ -35,6 +35,14 @@ public class ContractService(AppDbContext context, IAuditService auditService, I
         return contract is null ? null : MapToDto(contract);
     }
 
+    public async Task<Guid?> GetUserIdByContractIdAsync(long id)
+        => await context.Contracts
+            .Include(c => c.Quotation).ThenInclude(q => q.Customer)
+            .AsNoTracking()
+            .Where(c => c.Id == id)
+            .Select(c => c.Quotation.Customer.UserId)
+            .FirstOrDefaultAsync();
+
     public async Task<ContractResponseDTO> CreateAsync(ContractRequestDTO dto)
     {
         var existing = await context.Contracts
@@ -128,7 +136,10 @@ public class ContractService(AppDbContext context, IAuditService auditService, I
         await auditService.LogAsync("Update", nameof(Contract), contract.Id.ToString(), oldValues, newValues);
         await auditService.LogAsync("Create", nameof(ContractRenewal), renewal.Id.ToString(), newValues: MapToDto(renewal));
 
-        await notificationService.CreateAsync(NotificationMessages.ContractRenewed(contract.Title, contract.Number, contract.EndDate, contract.Quotation.Customer.Name + " " + contract.Quotation.Customer.Surname));
+        await notificationService.CreateForAllManagerUsersAsync(NotificationMessages.ContractRenewed(contract.Title, contract.Number, contract.EndDate, contract.Quotation.Customer.Name + " " + contract.Quotation.Customer.Surname));
+
+        if (contract.Quotation.Customer.UserId is Guid userId)
+            await notificationService.CreateByUserIdAsync(NotificationMessages.ContractRenewedToCustomer(contract.Title, contract.Number, contract.EndDate), userId);
 
         return newValues;
     }

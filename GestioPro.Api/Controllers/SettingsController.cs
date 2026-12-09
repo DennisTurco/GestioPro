@@ -63,6 +63,41 @@ public class SettingsController(ISettingsService settingsService, IMailService m
     }
 
     /// <summary>
+    /// Return the configured company name, string empty otherwise.
+    /// Anonymous because the login page shows it before the user is authenticated.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("company-name")]
+    public async Task<IActionResult> GetCompanyName()
+    {
+        var result = (await settingsService.GetByCodeAsync("CompanyName"))?.Value?.Trim() ?? string.Empty;
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Return the custom icon as an image file, 404 if not set
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("icon")]
+    public async Task<IActionResult> GetIcon()
+    {
+        var value = (await settingsService.GetByCodeAsync("CompanyLogo"))?.Value;
+        if (string.IsNullOrWhiteSpace(value))
+            return NotFound();
+
+        // formato: data:image/png;base64,iVBORw0KGgo...
+        var commaIndex = value.IndexOf(',');
+        if (!value.StartsWith("data:") || commaIndex < 0)
+            return NotFound();
+
+        var header = value[5..commaIndex];              // "image/png;base64"
+        var mimeType = header.Split(';')[0];            // "image/png"
+        var bytes = Convert.FromBase64String(value[(commaIndex + 1)..]);
+
+        return File(bytes, mimeType);
+    }
+
+    /// <summary>
     /// Update the SMTP server used for outgoing emails
     /// </summary>
     /// <param name="dto">SMTP settings: a null password keeps the saved one</param>

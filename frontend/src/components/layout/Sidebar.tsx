@@ -3,6 +3,8 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { getInitials } from '../../utils/user'
 import { UserRole } from '../../types'
+import { SettingsAPI } from '../../services/api'
+import { useCompanyName } from '../../hooks/useCompanyName'
 
 interface NavItem {
   path: string
@@ -60,10 +62,15 @@ const SYSTEM_ITEMS: NavItem[] = [
   { path: '/impostazioni', page: 'impostazioni', icon: 'fa-solid fa-gear', label: 'Impostazioni' },
 ]
 
+const CUSTOMER_ITEMS: NavItem[] = [
+  { path: '/', page: 'portale', icon: 'fa-solid fa-house', label: 'Area cliente' },
+]
+
 export default function Sidebar() {
   const navigate = useNavigate()
   const location = useLocation()
   const { user, logout } = useAuth()
+  const companyName = useCompanyName()
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar-collapsed') === 'true')
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
 
@@ -134,8 +141,15 @@ export default function Sidebar() {
   return (
     <aside className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}`}>
       <div className="sidebar-logo">
-        <div className="logo-icon"><img src="/icon.svg" alt="logo" /></div>
-        <span className="sidebar-logo-text">GestioPro</span>
+        <div className="logo-icon"><img
+          src={SettingsAPI.iconUrl}
+          alt="logo"
+          onError={e => {
+            // nessun logo personalizzato (404): torna all'icona di default
+            if (!e.currentTarget.src.endsWith('/icon.svg')) e.currentTarget.src = '/icon.svg'
+          }}
+        /></div>
+        <span className="sidebar-logo-text">{companyName}</span>
         {!collapsed && <span className="sidebar-beta-badge" title="Versione beta">BETA</span>}
         <button
           className="sidebar-toggle-btn"
@@ -147,23 +161,38 @@ export default function Sidebar() {
       </div>
 
       <nav className="sidebar-nav">
-        {user?.userRole === UserRole.Admin && <>
+        {(user?.userRole === UserRole.Admin) && <>
         <div className="sidebar-section-label">Amministrazione</div>
         {ADMIN_ITEMS.map(item => isGroup(item) ? renderGroup(item) : renderItem(item))}
         </>}
 
+        {(user?.userRole === UserRole.Admin || user?.userRole === UserRole.Operator) && <>
         <div className="sidebar-section-label">Reportistica</div>
         {REPORT_ITEMS.map(item => renderItem(item))}
+        </>}
 
+        {(user?.userRole === UserRole.Admin || user?.userRole === UserRole.Operator) && <>
         <div className="sidebar-section-label">Menu principale</div>
         {MAIN_ITEMS.map(item => renderItem(item))}
+        </>}
 
+        {(user?.userRole === UserRole.Admin || user?.userRole === UserRole.Operator) && <>
         <div className="sidebar-section-label">Prodotti e Servizi</div>
         {SERVICES_ITESM.map(item => renderItem(item))}
+        </>}
 
+        {user?.userRole === UserRole.Customer && <>
+            <div className="sidebar-section-label">Il mio account</div>
+            {CUSTOMER_ITEMS.map(item => renderItem(item))}
+        </>}
+
+        {(user?.userRole === UserRole.Admin || user?.userRole === UserRole.Operator) && <>
         <div className="sidebar-section-label">Sistema</div>
         {SYSTEM_ITEMS.map(item => renderItem(item))}
+        </>}
       </nav>
+
+
 
       <div className="sidebar-footer">
         <div className="user-info" title={collapsed ? `${user?.username ?? ''} — ${user?.email ?? ''}` : undefined}>

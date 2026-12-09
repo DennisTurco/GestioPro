@@ -100,7 +100,7 @@ public class UsersController(IUserService userService) : ControllerBase
         var updated = await userService.UpdateAsync(id, dto);
 
         if (updated is null)
-            NotFound();
+            return NotFound();
 
         return Ok(updated);
     }
@@ -117,7 +117,7 @@ public class UsersController(IUserService userService) : ControllerBase
         var updated = await userService.UpdateForceAsync(id, dto);
 
         if (updated is null)
-            NotFound();
+            return NotFound();
 
         return Ok(updated);
     }
@@ -125,17 +125,22 @@ public class UsersController(IUserService userService) : ControllerBase
     public record ChangePasswordRequest(string OldPassword, string NewPassword);
 
     /// <summary>
-    /// Update user password - SImple password change from the user
+    /// Update user password - Simple password change from the user
     /// </summary>
     /// <param name="id">User ID</param>
-    /// <param name="changePasswordRequest">Old password and the new password</param>s
+    /// <param name="changePasswordRequest">Old password and the new password</param>
+    [Authorize]
     [HttpPut("{id:guid}/change-password")]
     public async Task<IActionResult> UpdatePassword(Guid id, [FromBody] ChangePasswordRequest changePasswordRequest)
     {
+        var callerId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (callerId != id.ToString())
+            return Forbid();
+
         var updated = await userService.UpdatePasswordAsync(id, changePasswordRequest.OldPassword, changePasswordRequest.NewPassword);
 
         if (updated is null)
-            NotFound();
+            return NotFound();
 
         return Ok(updated);
     }
@@ -152,7 +157,7 @@ public class UsersController(IUserService userService) : ControllerBase
         var updated = await userService.UpdatePasswordForcedAsync(id, password);
 
         if (updated is null)
-            NotFound();
+            return NotFound();
 
         return Ok(updated);
     }

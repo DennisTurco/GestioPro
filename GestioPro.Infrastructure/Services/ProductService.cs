@@ -51,7 +51,8 @@ public class ProductService(AppDbContext context, IAuditService auditService) : 
             Description = dto.Description,
             Quantity = dto.Quantity,
             VatPercentage = dto.VatPercentage,
-            Price = dto.Price
+            Price = dto.Price,
+            IsSuggested = dto.IsSuggested
         };
 
         await context.AddAsync(product);
@@ -84,6 +85,7 @@ public class ProductService(AppDbContext context, IAuditService auditService) : 
         entity.Ean = dto.Ean;
         entity.Quantity = dto.Quantity;
         entity.CategoryId = dto.CategoryId;
+        entity.IsSuggested = dto.IsSuggested;
 
         await context.SaveChangesAsync();
         var newValues = MapToDto(entity);
@@ -122,11 +124,12 @@ public class ProductService(AppDbContext context, IAuditService auditService) : 
             p.Quantity,
             p.VatPercentage,
             p.Price,
-            p.IsDisabled
+            p.IsDisabled,
+            p.IsSuggested
         );
 
     private static ProductRequestDTO ToProductRequestDTO(Product p) => new(
         p.CategoryId, p.ProductStatus, p.ItemType, p.Code, p.Ean, p.Name,
-        p.Description, p.Quantity, p.VatPercentage, p.Price
+        p.Description, p.Quantity, p.VatPercentage, p.Price, p.IsSuggested
     );
 }

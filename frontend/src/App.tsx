@@ -20,6 +20,13 @@ import RinnoviContratto from './pages/RinnoviContratto'
 import Audit from './pages/Audit'
 import AuditDetails from './pages/AuditDetails'
 import AuditAccessi from './pages/AuditAccessi'
+import PortaleCliente from './pages/PortaleCliente'
+import { useAuth } from './context/AuthContext'
+
+function Home() {
+  const { user } = useAuth()
+  return user?.userRole === UserRole.Customer ? <PortaleCliente /> : <Dashboard />
+}
 
 export default function App() {
   return (
@@ -29,7 +36,7 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route element={<Layout />}>
-              <Route path="/" element={<Dashboard />} />
+              <Route path="/" element={<Home />} />
               <Route path="/utenti" element={<RequireRole role={UserRole.Admin}><Utenti /></RequireRole>} />
               <Route path="/clienti" element={<Clienti />} />
               <Route path="/clienti/:id" element={<SchedaCliente />} />

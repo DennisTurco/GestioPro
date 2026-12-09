@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using System.Security.Claims;
+using GestioPro.Common.Enums;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -32,6 +33,8 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IHeartBeatService, HeartBeatService>();
 builder.Services.AddScoped<IAuditService, AuditService>();
 builder.Services.AddScoped<ILoginAuditService, LoginAuditService>();
+builder.Services.AddScoped<IPortalService, PortalService>();
+builder.Services.AddScoped<ITicketService, TicketService>();
 builder.Services.AddScoped<ICityService, CityService>();
 builder.Services.AddScoped<IMailService, MailService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
@@ -57,10 +60,11 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization(options =>
 {
-    // require an authenticated user by default; endpoints that must stay public
+    // require an authenticated user (Admin and Operator) by default; endpoints that must stay public
     // (login, register) opt out explicitly with [AllowAnonymous]
     options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
+        .RequireRole(nameof(UserRole.Admin), nameof(UserRole.Operator))
         .Build();
 });
 

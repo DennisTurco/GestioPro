@@ -26,7 +26,8 @@ export enum ItemType {
 
 export enum UserRole {
     Admin = 1,
-    Operator = 2
+    Operator = 2,
+    Customer = 3,
 }
 
 // Mirrors C# DTOs (ASP.NET Core serializes to camelCase)
@@ -64,6 +65,7 @@ export interface UserCreateRequest {
 
 export interface Customer {
   id: number
+  userId: string|null
   customerType: CustomerType
   name: string
   surname: string
@@ -127,7 +129,8 @@ export interface Product {
   description?: string
   quantity?: number
   vatPercentage: number
-  price: number
+  price: number,
+  isSuggested: boolean
 }
 
 export interface ProductRequest {
@@ -141,7 +144,8 @@ export interface ProductRequest {
   quantity?: number
   vatPercentage: number
   price: number
-  totalAmount: number
+  totalAmount: number,
+  isSuggested: boolean
 }
 
 export interface ProductCategory {
@@ -401,4 +405,27 @@ export interface ContractRenewalRequest {
   amount: number
   startDate: string
   notes?: string
+}
+
+
+export interface PortalContract {
+  title: string
+  number: string
+  endDate: string
+  status: string
+}
+
+export interface PortalProduct {
+  id: number
+  name: string
+  description: string | null
+  itemType: ItemType
+}
+
+export interface PortalDashboard {
+  name: string
+  surname: string
+  companyName: string | null
+  contract: PortalContract | null
+  suggestedProducts: PortalProduct[]
 }
