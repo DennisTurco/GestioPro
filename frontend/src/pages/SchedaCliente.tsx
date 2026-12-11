@@ -12,8 +12,13 @@ import Badge from '../components/ui/Badge'
 import QuotationProductsPicker, { type QuotationProductFormItem } from '../components/quotations/QuotationProductsPicker'
 import { getSettingValue } from '../utils/settings'
 import TablePagination from '../components/ui/TablePagination'
+import { TicketAPI } from '../services/ticket.api'
+import { hasActiveTextSelection } from '../utils/dom'
+import { Ticket, TicketStatus, TicketUrgency, TICKET_STATUS_INFO, TICKET_SUMMARY_GROUPS, TICKET_URGENCY_INFO } from '../types'
+import { useAuth } from '../context/AuthContext'
 
-type Tab = 'preventivi' | 'contratti' | 'documenti' | 'note'
+type Tab = 'preventivi' | 'contratti' | 'ticket' | 'documenti' | 'note'
+type TicketFilter = 'all' | 'open' | 'closed'
 
 const MAX_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024
 
@@ -76,6 +81,13 @@ export default function SchedaCliente() {
   const [contractNumberLoading, setContractNumberLoading] = useState(false)
 
   const [documents, setDocuments] = useState<CustomerDocument[]>([])
+  const [tickets, setTickets] = useState<Ticket[]>([])
+  const [ticketFilter, setTicketFilter] = useState<TicketFilter>('all')
+  const [ticketPage, setTicketPage] = useState(1)
+  const [ticketModalOpen, setTicketModalOpen] = useState(false)
+  const [ticketForm, setTicketForm] = useState({ summary: '', description: '', ticketUrgency: TicketUrgency.MEDIUM, assignToMe: true })
+  const [ticketSaving, setTicketSaving] = useState(false)
+  const { user } = useAuth()
   const [documentUploading, setDocumentUploading] = useState(false)
   const [deleteDocTarget, setDeleteDocTarget] = useState<CustomerDocument | null>(null)
   const [deletingDocument, setDeletingDocument] = useState(false)
@@ -89,8 +101,8 @@ export default function SchedaCliente() {
     if (!id) return
     const numId = Number(id)
     setLoading(true)
-    Promise.all([ClientiAPI.getById(numId), QuotationAPI.getAll(), ContractAPI.getAll(), SettingsAPI.getAll(), ProductAPI.getAll(), CustomerDocumentAPI.getByCustomerId(numId)])
-      .then(([c, qs, cs, se, pr, docs]) => {
+    Promise.all([ClientiAPI.getById(numId), QuotationAPI.getAll(), ContractAPI.getAll(), SettingsAPI.getAll(), ProductAPI.getAll(), CustomerDocumentAPI.getByCustomerId(numId), TicketAPI.getAllByCustomer(numId)])
+      .then(([c, qs, cs, se, pr, docs, tks]) => {
         const customerQuotations = qs.filter(q => q.customerId === numId)
         const quotationIds = new Set(customerQuotations.map(q => q.id))
         setCustomer(c)
@@ -99,6 +111,7 @@ export default function SchedaCliente() {
         setSettings(se)
         setProducts(pr)
         setDocuments(docs)
+        setTickets(tks)
         setNote(c.notes ?? '')
         document.title = `${c.name} ${c.surname} | GestioPro`
       })
@@ -113,6 +126,10 @@ export default function SchedaCliente() {
   useEffect(() => {
     setContractPage(1)
   }, []);
+
+  useEffect(() => {
+    setTicketPage(1)
+  }, [ticketFilter]);
 
   function handleQuotationItemsChange(next: QuotationProductFormItem[]) {
     setQuotationFormItems(next)
@@ -734,6 +751,69 @@ export default function SchedaCliente() {
     currentContractPage * pageSize,
   );
 
+  function openNewTicket() {
+    setTicketForm({ summary: '', description: '', ticketUrgency: TicketUrgency.MEDIUM, assignToMe: true })
+    setTicketModalOpen(true)
+  }
+
+  async function handleNewTicket() {
+    if (!customer || !user) return
+    if (!ticketForm.summary) {
+      showToast('Scegli la categoria del problema', 'warning')
+      return
+    }
+    if (!ticketForm.description.trim()) {
+      showToast('La descrizione è obbligatoria', 'warning')
+      return
+    }
+    setTicketSaving(true)
+    try {
+      const now = new Date().toISOString()
+      // requesting user and "under contract" are decided by the server (token and active contract)
+      const created = await TicketAPI.create({
+        customerId: customer.id,
+        requestingUserId: user.id,
+        assignedUserId: ticketForm.assignToMe ? user.id : null,
+        summary: ticketForm.summary,
+        description: ticketForm.description.trim(),
+        notes: null,
+        resolvingNotes: null,
+        ticketStatus: TicketStatus.TODO,
+        ticketUrgency: ticketForm.ticketUrgency,
+        createdDate: now,
+        resolutionDate: null,
+        lastUpdateDate: now,
+        ticketCostAmount: null,
+        underContract: false,
+      })
+      setTickets(prev => [created, ...prev])
+      setTicketFilter('all')
+      setTicketPage(1)
+      setTicketModalOpen(false)
+      showToast(`Ticket #${created.id} creato`, 'success')
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Errore durante la creazione del ticket', 'error')
+    } finally {
+      setTicketSaving(false)
+    }
+  }
+
+  const isTicketOpen = (t: Ticket) => t.ticketStatus === TicketStatus.TODO || t.ticketStatus === TicketStatus.INPROGRESS
+  const filteredTickets = tickets.filter(t =>
+    ticketFilter === 'all' || (ticketFilter === 'open' ? isTicketOpen(t) : !isTicketOpen(t)))
+  const ticketFilterOptions: { label: string; value: TicketFilter }[] = [
+    { label: 'Tutti', value: 'all' },
+    { label: 'Aperti', value: 'open' },
+    { label: 'Chiusi', value: 'closed' },
+  ]
+
+  const totalTicketPages = Math.max(1, Math.ceil(filteredTickets.length / pageSize));
+  const currentTicketPage = Math.min(ticketPage, totalTicketPages);
+  const paginatedTicket = filteredTickets.slice(
+    (currentTicketPage - 1) * pageSize,
+    currentTicketPage * pageSize,
+  );
+
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
@@ -832,6 +912,17 @@ export default function SchedaCliente() {
           >
             <i className="fa-solid fa-file-contract" style={{ marginRight: 6 }} />
             Contratti ({contracts.length})
+          </button>
+          <button
+            className="btn btn-ghost"
+            style={{
+              borderRadius: 0,
+              borderBottom: activeTab === 'ticket' ? '2px solid var(--accent)' : '2px solid transparent',
+            }}
+            onClick={() => setActiveTab('ticket')}
+          >
+            <i className="fa-solid fa-ticket" style={{ marginRight: 6 }} />
+            Ticket ({tickets.length})
           </button>
           <button
             className="btn btn-ghost"
@@ -988,6 +1079,79 @@ export default function SchedaCliente() {
               </table>
             </div>
             <TablePagination page={currentContractPage} totalPages={totalContractPages} totalItems={contracts.length} pageSize={pageSize} itemLabel="contratti" onPageChange={setContractPage} />
+          </div>
+        )}
+
+        {activeTab === 'ticket' && (
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px 12px', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {ticketFilterOptions.map(f => (
+                  <button
+                    key={f.value}
+                    className={`btn btn-sm ${ticketFilter === f.value ? 'btn-primary' : 'btn-ghost'}`}
+                    onClick={() => setTicketFilter(f.value)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <button className="btn btn-primary btn-sm" onClick={openNewTicket}>
+                <i className="fa-solid fa-plus" style={{ marginRight: 6 }} />
+                Nuovo ticket
+              </button>
+            </div>
+            <div className="table-wrapper">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>N&#176;</th>
+                    <th>Categoria</th>
+                    <th>Urgenza</th>
+                    <th>Stato</th>
+                    <th>Aperto da</th>
+                    <th>Assegnato a</th>
+                    <th className="col-center">Sotto contratto</th>
+                    <th className="col-num">Costo</th>
+                    <th>Apertura</th>
+                    <th>Chiusura</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedTicket.length === 0 ? (
+                    <tr className="table-empty-row">
+                      <td colSpan={10}>
+                        Nessun ticket trovato
+                      </td>
+                    </tr>
+                  ) : paginatedTicket.map(t => (
+                    <tr key={t.id} className="row-clickable" onClick={() => { if (!hasActiveTextSelection()) navigate(`/ticket/${t.id}`) }}>
+                      <td><code className="cell-code">#{t.id}</code></td>
+                      <td title={t.description}><strong>{t.summary}</strong></td>
+                      <td>
+                        {TICKET_URGENCY_INFO[t.ticketUrgency] && (
+                          <Badge cls={TICKET_URGENCY_INFO[t.ticketUrgency].cls}>{TICKET_URGENCY_INFO[t.ticketUrgency].text}</Badge>
+                        )}
+                      </td>
+                      <td>
+                        {TICKET_STATUS_INFO[t.ticketStatus] && (
+                          <Badge cls={TICKET_STATUS_INFO[t.ticketStatus].cls}>{TICKET_STATUS_INFO[t.ticketStatus].text}</Badge>
+                        )}
+                      </td>
+                      <td>{t.requestingUserName}</td>
+                      <td>{t.assignedUserName ?? <span className="text-muted">Non assegnato</span>}</td>
+                      <td className="col-center">
+                        <i className={t.underContract ? 'fa-solid fa-circle-check icon-yes' : 'fa-solid fa-circle-xmark icon-no'} />
+                      </td>
+                      <td className="col-num">{t.ticketCostAmount != null ? formatCurrency(t.ticketCostAmount) : <span className="text-muted">—</span>}</td>
+                      <td>{formatDate(t.createdDate)}</td>
+                      <td>{t.resolutionDate ? formatDate(t.resolutionDate) : <span className="text-muted">—</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <TablePagination page={currentTicketPage} totalPages={totalTicketPages} totalItems={filteredTickets.length} pageSize={pageSize} itemLabel="ticket" onPageChange={setTicketPage} />
           </div>
         )}
 
@@ -1544,6 +1708,81 @@ export default function SchedaCliente() {
             <label className="form-label">Note</label>
             <textarea className="form-control" rows={2} value={contractCreateForm.notes ?? ''} onChange={e => setContractCreateForm(f => ({ ...f, notes: e.target.value }))} maxLength={1000} />
           </div>
+        </div>
+      </Modal>
+      <Modal
+        isOpen={ticketModalOpen}
+        onClose={() => { if (!ticketSaving) setTicketModalOpen(false) }}
+        title="Nuovo ticket"
+        icon="fa-solid fa-ticket"
+        footer={
+          <>
+            <button className="btn btn-ghost" onClick={() => setTicketModalOpen(false)} disabled={ticketSaving}>
+              Annulla
+            </button>
+            <button className="btn btn-primary" onClick={handleNewTicket} disabled={ticketSaving}>
+              {ticketSaving ? <span className="spinner" /> : 'Crea ticket'}
+            </button>
+          </>
+        }
+      >
+        <div className="form-group">
+          <label className="form-label" htmlFor="new-tck-summary">
+            Categoria <span className="required">*</span>
+          </label>
+          <select
+            id="new-tck-summary"
+            className="form-control"
+            value={ticketForm.summary}
+            onChange={e => setTicketForm(f => ({ ...f, summary: e.target.value }))}
+          >
+            <option value="" disabled>Scegli la categoria del problema</option>
+            {TICKET_SUMMARY_GROUPS.map(g => (
+              <optgroup key={g.label} label={g.label}>
+                {g.options.map(o => <option key={o} value={o}>{o}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="new-tck-description">
+            Descrizione <span className="required">*</span>
+          </label>
+          <textarea
+            id="new-tck-description"
+            className="form-control"
+            rows={5}
+            maxLength={1000}
+            placeholder="Cosa ha segnalato il cliente, su quale dispositivo, eventuali messaggi di errore…"
+            value={ticketForm.description}
+            onChange={e => setTicketForm(f => ({ ...f, description: e.target.value }))}
+          />
+          <div className="text-muted" style={{ fontSize: 12, textAlign: 'right', marginTop: 4 }}>
+            {ticketForm.description.length}/1000
+          </div>
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="new-tck-urgency">Urgenza</label>
+          <select
+            id="new-tck-urgency"
+            className="form-control"
+            value={ticketForm.ticketUrgency}
+            onChange={e => setTicketForm(f => ({ ...f, ticketUrgency: Number(e.target.value) as TicketUrgency }))}
+          >
+            {[TicketUrgency.LOW, TicketUrgency.MEDIUM, TicketUrgency.HIGH, TicketUrgency.CRITICAL].map(u => (
+              <option key={u} value={u}>{TICKET_URGENCY_INFO[u].text}</option>
+            ))}
+          </select>
+        </div>
+        <div className="form-group">
+          <label className="form-label">
+            <input
+              type="checkbox"
+              checked={ticketForm.assignToMe}
+              onChange={e => setTicketForm(f => ({ ...f, assignToMe: e.target.checked }))}
+            />
+            {' '}Assegnalo a me
+          </label>
         </div>
       </Modal>
     </div>

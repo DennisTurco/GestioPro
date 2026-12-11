@@ -10,7 +10,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<Quotation> Quotations => Set<Quotation>();
     public DbSet<QuotationProduct> QuotationProducts => Set<QuotationProduct>();
-    public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<Contract> Contracts => Set<Contract>();
     public DbSet<ContractRenewal> ContractRenewals => Set<ContractRenewal>();
     public DbSet<CustomerDocument> CustomerDocuments => Set<CustomerDocument>();
@@ -20,6 +19,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Audit> Audit => Set<Audit>();
     public DbSet<LoginAudit> LoginAudit => Set<LoginAudit>();
     public DbSet<Notification> Notification => Set<Notification>();
+    public DbSet<Ticket> Tickets => Set<Ticket>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
