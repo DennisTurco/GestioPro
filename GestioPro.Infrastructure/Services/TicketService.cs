@@ -1,3 +1,4 @@
+using GestioPro.Common;
 using GestioPro.Common.DTOs;
 using GestioPro.Common.Enums;
 using GestioPro.Common.Exceptions;
@@ -9,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GestioPro.Infrastructure.Services;
 
-public class TicketService(AppDbContext context, IAuditService auditService) : ITicketService
+public class TicketService(AppDbContext context, IAuditService auditService, INotificationService notificationService) : ITicketService
 {
     public async Task<List<TicketResponseDTO>> GetAllAsync()
         => (await context.Tickets
@@ -46,6 +47,8 @@ public class TicketService(AppDbContext context, IAuditService auditService) : I
 
     public async Task<TicketResponseDTO> CreateAsync(TicketRequestDTO dto)
     {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
         // if the user is requesting a new ticket we check if he already opened 3 tickets in the last 24 hours
         var userRequesterRole = await context.Users.FirstOrDefaultAsync(u => u.Id == dto.RequestingUserId)
             ?? throw new UserException("Impossibile ottenere le informazioni dell'utente che ha creato il ticket");
@@ -57,6 +60,10 @@ public class TicketService(AppDbContext context, IAuditService auditService) : I
 
             if (todayTickets >= 3)
                 throw new ValidationException("Hai raggiunto il numero massimo di ticket che si possono aprire nelle ultime 24 ore");
+
+            var customer = await context.Customers.FirstOrDefaultAsync(c => c.Id == dto.CustomerId);
+            var customerFullName = customer?.Surname + " " + customer?.Name;
+            await notificationService.CreateForAllManagerUsersAsync(NotificationMessages.NewTicketRequest(customerFullName, customer?.CompanyName, dto.Summary, DateOnly.FromDateTime(now.Date)));
         }
 
         var contract = await context.Contracts
@@ -70,7 +77,6 @@ public class TicketService(AppDbContext context, IAuditService auditService) : I
         if (dto.AssignedUserId is Guid assignedUserId)
             await EnsureAssignableAsync(assignedUserId);
 
-        DateTimeOffset now = DateTimeOffset.UtcNow;
         var ticket = new Ticket
         {
             CustomerId = dto.CustomerId,
@@ -114,9 +120,12 @@ public class TicketService(AppDbContext context, IAuditService auditService) : I
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
 
-        // closing date follows the status, like in UpdateStatusAsync
         if (dto.TicketStatus != ticket.TicketStatus)
+        {
+            await SendNotificationToCustomerIfTicketIsNowCompleted(id, now, dto);
+            // closing date follows the status, like in UpdateStatusAsync
             ticket.ResolutionDate = IsClosed(dto.TicketStatus) ? now : null;
+        }
 
         ticket.CustomerId = dto.CustomerId;
         ticket.RequestingUserId = dto.RequestingUserId;
@@ -174,10 +183,12 @@ public class TicketService(AppDbContext context, IAuditService auditService) : I
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
 
-        if (IsClosed(TicketStatus))
-            ticket.ResolutionDate = now;
-        else
-            ticket.ResolutionDate = null;
+        if (dto.TicketStatus != ticket.TicketStatus)
+        {
+            await SendNotificationToCustomerIfTicketIsNowCompleted(id, now, dto);
+            // closing date follows the status, like in UpdateStatusAsync
+            ticket.ResolutionDate = IsClosed(dto.TicketStatus) ? now : null;
+        }
 
         ticket.LastUpdateDate = now;
         ticket.TicketStatus = TicketStatus;
@@ -198,6 +209,15 @@ public class TicketService(AppDbContext context, IAuditService auditService) : I
             ?? throw new EntityNotFoundException("Utente da assegnare non trovato");
         if (assignee.UserRole == UserRole.Customer || assignee.IsDisabled)
             throw new ValidationException("Il ticket si può assegnare solo a un amministratore o un operatore attivo");
+    }
+
+    private async Task SendNotificationToCustomerIfTicketIsNowCompleted(long ticketId, DateTimeOffset now, TicketRequestDTO dto)
+    {
+        if (dto.TicketStatus != TicketStatus.DONE)
+            return;
+        var user = await context.Customers.FirstOrDefaultAsync(u => u.Id == dto.CustomerId && u.UserId != null);
+        if (user?.UserId is Guid userId)
+            await notificationService.CreateByUserIdAsync(NotificationMessages.TicketCompleted(ticketId, dto.Summary, DateOnly.FromDateTime(now.Date)), userId);
     }
 
     private static bool IsClosed(TicketStatus status)
