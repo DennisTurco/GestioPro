@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using GestioPro.Common.DTOs;
 using GestioPro.Common.Enums;
 using GestioPro.Common.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -37,5 +38,20 @@ public class PortalController(IPortalService portalService) : ControllerBase
 
         var sent = await portalService.RequestContractAsync(userId);
         return sent ? NoContent() : NotFound();
+    }
+
+    /// <summary>
+    /// Opens a new ticket for the customer linked to the logged user
+    /// </summary>
+    /// <param name="dto">Category, description and urgency of the request</param>
+    [HttpPost("tickets")]
+    public async Task<IActionResult> CreateTicket([FromBody] PortalTicketRequestDTO dto)
+    {
+        // the customer always comes from the token, never from an id sent by the client
+        if (!Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId))
+            return Unauthorized();
+
+        var created = await portalService.CreateTicketAsync(userId, dto);
+        return created is null ? NotFound() : Ok(created);
     }
 }

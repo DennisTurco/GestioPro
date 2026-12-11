@@ -498,7 +498,7 @@ export default function Utenti() {
         )}
       </div>
 
-      {/* EDIT MODAL */}
+      {/* EDIT AND CREATE MODAL */}
       <Modal
         isOpen={modalOpen}
         onClose={closeModal}

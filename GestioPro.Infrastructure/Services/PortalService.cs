@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GestioPro.Infrastructure.Services;
 
-public class PortalService(AppDbContext context, INotificationService notificationService) : IPortalService
+public class PortalService(AppDbContext context, INotificationService notificationService, ITicketService ticketService) : IPortalService
 {
     public async Task<PortalDashboardDTO?> GetDashboardAsync(Guid userId)
     {
@@ -41,6 +41,13 @@ public class PortalService(AppDbContext context, INotificationService notificati
             .Select(p => new PortalProductDTO(p.Id, p.Name, p.Description, p.ItemType))
             .ToListAsync();
 
+        var openedTickets = await context.Tickets
+            .AsNoTracking()
+            .OrderByDescending(t => t.CreatedDate)
+            .Where(t => t.CustomerId == customer.Id && (t.TicketStatus == TicketStatus.TODO || t.TicketStatus == TicketStatus.INPROGRESS))
+            .Select(t => new PortalTicketDTO(t.Id, t.Summary, t.TicketStatus))
+            .ToListAsync();
+
         return new PortalDashboardDTO(
             customer.Name,
             customer.Surname,
@@ -51,7 +58,8 @@ public class PortalService(AppDbContext context, INotificationService notificati
             customer.City,
             customer.Province,
             contract is null ? null : new PortalContractDTO(contract.Title, contract.Number, contract.EndDate, contract.Status),
-            suggestedProducts
+            suggestedProducts,
+            openedTickets
         );
     }
 
@@ -83,5 +91,35 @@ public class PortalService(AppDbContext context, INotificationService notificati
         }
         await notificationService.CreateForAllManagerUsersAsync(notificatioRequest);
         return true;
+    }
+
+    public async Task<PortalTicketDTO?> CreateTicketAsync(Guid userId, PortalTicketRequestDTO dto)
+    {
+        var customer = await context.Customers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.UserId == userId && !c.IsDisabled);
+
+        if (customer is null)
+            return null;
+
+        // the ticket always starts as TODO, unassigned and without a cost: the operator handles the rest
+        var created = await ticketService.CreateAsync(new TicketRequestDTO(
+            CustomerId: customer.Id,
+            RequestingUserId: userId,
+            AssignedUserId: null,
+            Summary: dto.Summary.Trim(),
+            Description: dto.Description.Trim(),
+            Notes: null,
+            ResolvingNotes: null,
+            TicketStatus: TicketStatus.TODO,
+            TicketUrgency: dto.TicketUrgency,
+            CreatedDate: DateTimeOffset.UtcNow,
+            ResolutionDate: null,
+            LastUpdateDate: DateTimeOffset.UtcNow,
+            TicketCostAmount: null,
+            UnderContract: false
+        ));
+
+        return new PortalTicketDTO(created.Id, created.Summary, created.TicketStatus);
     }
 }

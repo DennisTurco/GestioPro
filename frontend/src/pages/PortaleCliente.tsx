@@ -1,21 +1,44 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PortalAPI } from '../services/portal.api'
-import { CONTRACT_STATUS_CLS, ItemType, PortalDashboard } from '../types'
+import {
+  CONTRACT_STATUS_CLS,
+  ItemType,
+  PortalDashboard,
+  PortalTicketRequest,
+  TICKET_STATUS_INFO,
+  TICKET_SUMMARY_GROUPS,
+  TICKET_URGENCY_LABEL,
+  TicketUrgency,
+} from '../types'
 import { formatDate } from '../utils/date'
 import { useToast } from '../context/ToastContext'
 import Badge from '../components/ui/Badge'
 import EmptyState from '../components/ui/EmptyState'
 import ConfirmModal from '../components/ui/ConfirmModal'
+import Modal from '../components/ui/Modal'
+
+const DESCRIPTION_MAX = 1000
+
+const EMPTY_TICKET: PortalTicketRequest = {
+  summary: '',
+  description: '',
+  ticketUrgency: TicketUrgency.MEDIUM,
+}
 
 export default function PortaleCliente() {
   const { showToast } = useToast()
   const navigate = useNavigate()
 
   const [data, setData] = useState<PortalDashboard | null>(null)
-  const [requestContractOpen, setRequestContractOpen] = useState(false)
-
   const [loading, setLoading] = useState(true)
+
+  const [contractModalOpen, setContractModalOpen] = useState(false)
+  const [sendingContract, setSendingContract] = useState(false)
+
+  const [ticketModalOpen, setTicketModalOpen] = useState(false)
+  const [ticketForm, setTicketForm] = useState<PortalTicketRequest>(EMPTY_TICKET)
+  const [savingTicket, setSavingTicket] = useState(false)
 
   useEffect(() => {
     document.title = 'Area cliente | GestioPro'
@@ -38,41 +61,70 @@ export default function PortaleCliente() {
     return <EmptyState message="Nessun cliente collegato a questa utenza: contatta l'assistenza" />
   }
 
+  const contractLabel = data.contract ? 'rinnovo contratto' : 'stipula contratto'
+
   async function handleSendContractRequest() {
-    if (data === null) return;
-    setRequestContractOpen(true)
+    setSendingContract(true)
     try {
-        await PortalAPI.requestContract()
-        showToast('Richiesta inoltrata con successo', 'success')
+      await PortalAPI.requestContract()
+      showToast('Richiesta inoltrata con successo', 'success')
+      setContractModalOpen(false)
     } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Si è verificato un errore nell\'inoltro della richiesta. Riprovare più tardi', 'error')
+      showToast(err instanceof Error ? err.message : "Si è verificato un errore nell'inoltro della richiesta. Riprovare più tardi", 'error')
     } finally {
-        setRequestContractOpen(false)
+      setSendingContract(false)
     }
   }
 
-  async function contractRequestModal() {
-    setRequestContractOpen(true)
+  function openTicketModal() {
+    setTicketForm(EMPTY_TICKET)
+    setTicketModalOpen(true)
+  }
+
+  function closeTicketModal() {
+    if (savingTicket) return
+    setTicketModalOpen(false)
+  }
+
+  async function handleNewTicket() {
+    if (!ticketForm.summary) {
+      showToast('Scegli la categoria del problema', 'error')
+      return
+    }
+    if (!ticketForm.description.trim()) {
+      showToast('Descrivi il problema', 'error')
+      return
+    }
+
+    setSavingTicket(true)
+    try {
+      const created = await PortalAPI.createTicket({ ...ticketForm, description: ticketForm.description.trim() })
+      setData((d) => (d ? { ...d, openedTickets: [created, ...d.openedTickets] } : d))
+      showToast('Ticket aperto: ti contatteremo al più presto', 'success')
+      setTicketModalOpen(false)
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Errore nell'apertura del ticket. Riprovare più tardi", 'error')
+    } finally {
+      setSavingTicket(false)
+    }
   }
 
   return (
     <div>
       {/* INTESTAZIONE */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 24, marginBottom: 24, flexWrap: 'wrap' }}>
-        <div>
-          <h1 className="page-title" style={{ fontSize: 32 }}>{data.name} {data.surname}</h1>
-          {data.companyName && <p className="page-subtitle">{data.companyName}</p>}
-          <div className="page-actions" style={{ marginTop: 16 }}>
-            <button className="btn btn-outline btn-sm" disabled title="In arrivo">
-              <i className="fa-solid fa-ticket" /> Apertura ticket
-            </button>
-            <button className="btn btn-outline btn-sm" disabled title="In arrivo">
-              <i className="fa-solid fa-calendar-plus" /> Prenota appuntamento
-            </button>
-            <button className="btn btn-outline btn-sm" onClick={contractRequestModal}>
-              <i className="fa-solid fa-file-signature" /> {data.contract ? 'Rinnovo contratto' : 'Stipula contratto'}
-            </button>
-          </div>
+      <div className="mb-24">
+        <h1 className="page-title" style={{ fontSize: 32 }}>{data.name} {data.surname}</h1>
+        {data.companyName && <p className="page-subtitle">{data.companyName}</p>}
+        <div className="page-actions" style={{ marginTop: 16, flexWrap: 'wrap' }}>
+          <button className="btn btn-primary btn-sm" onClick={openTicketModal}>
+            <i className="fa-solid fa-ticket" /> Apri un ticket
+          </button>
+          <button className="btn btn-outline btn-sm" disabled title="In arrivo">
+            <i className="fa-solid fa-calendar-plus" /> Prenota appuntamento
+          </button>
+          <button className="btn btn-outline btn-sm" onClick={() => setContractModalOpen(true)}>
+            <i className="fa-solid fa-file-signature" /> {data.contract ? 'Rinnovo contratto' : 'Stipula contratto'}
+          </button>
         </div>
       </div>
 
@@ -113,10 +165,40 @@ export default function PortaleCliente() {
         <div className="card">
           <div className="card-header">
             <span><i className="fa-solid fa-ticket" /> Ticket aperti</span>
+            <button className="btn btn-ghost btn-sm" onClick={openTicketModal}>
+              <i className="fa-solid fa-plus" /> Nuovo
+            </button>
           </div>
-          <div className="card-body">
-            <p className="text-muted" style={{ margin: 0 }}>In arrivo</p>
-          </div>
+          {data.openedTickets.length > 0 ? (
+            <div className="table-wrapper">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>N.</th>
+                    <th>Categoria</th>
+                    <th>Stato</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.openedTickets.map((t) => (
+                    <tr key={t.id}>
+                      <td className="text-muted">#{t.id}</td>
+                      <td>{t.summary}</td>
+                      <td>
+                        {TICKET_STATUS_INFO[t.ticketStatus] && (
+                          <Badge cls={TICKET_STATUS_INFO[t.ticketStatus].cls}>{TICKET_STATUS_INFO[t.ticketStatus].text}</Badge>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="card-body">
+              <p className="text-muted" style={{ margin: 0 }}>Nessun ticket aperto. Hai un problema? Apri un ticket e ti ricontatteremo.</p>
+            </div>
+          )}
         </div>
 
         {/* COLLEGAMENTI */}
@@ -132,7 +214,7 @@ export default function PortaleCliente() {
         </div>
       </div>
 
-            {/* PRODOTTI E SERVIZI CHE POTREBBERO INTERESSARE */}
+      {/* PRODOTTI E SERVIZI CHE POTREBBERO INTERESSARE */}
       {data.suggestedProducts.length > 0 && (
         <div className="card">
           <div className="card-header">
@@ -157,15 +239,84 @@ export default function PortaleCliente() {
       )}
 
       <ConfirmModal
-          isOpen={requestContractOpen}
-          onClose={() => setRequestContractOpen(false)}
-          onConfirm={handleSendContractRequest}
-          loading={loading}
-          title={`Richiedi ${data.contract ? 'rinnovo contratto' : 'stipula contratto'}`}
-          buttonText={`Invia richiesta di ${data.contract ? 'rinnovo contratto' : 'stipula contratto'}`}
-          danger={false}
-          message={requestContractOpen ? `Vuoi inviare la richiesta di ${data.contract ? 'rinnovo del contratto' : 'attivazione del contratto'}? Ti contatteremo per darti tutte le informazioni su costi e modalità. Inviare la richiesta non comporta alcun acquisto né impegno: puoi usarla anche solo per avere informazioni.` : ''}
-        />
+        isOpen={contractModalOpen}
+        onClose={() => setContractModalOpen(false)}
+        onConfirm={handleSendContractRequest}
+        loading={sendingContract}
+        title={`Richiedi ${contractLabel}`}
+        buttonText={`Invia richiesta di ${contractLabel}`}
+        danger={false}
+        message={`Vuoi inviare la richiesta di ${data.contract ? 'rinnovo del contratto' : 'attivazione del contratto'}? Ti contatteremo per darti tutte le informazioni su costi e modalità. Inviare la richiesta non comporta alcun acquisto né impegno: puoi usarla anche solo per avere informazioni.`}
+      />
+
+      <Modal
+        isOpen={ticketModalOpen}
+        onClose={closeTicketModal}
+        title="Apri un ticket"
+        icon="fa-solid fa-ticket"
+        footer={
+          <>
+            <button className="btn btn-ghost" onClick={closeTicketModal} disabled={savingTicket}>
+              Annulla
+            </button>
+            <button className="btn btn-primary" onClick={handleNewTicket} disabled={savingTicket}>
+              {savingTicket ? <span className="spinner" /> : 'Invia ticket'}
+            </button>
+          </>
+        }
+      >
+        <p className="text-muted" style={{ marginTop: 0 }}>
+          Raccontaci il problema: lo prendiamo in carico e ti ricontattiamo al più presto.
+        </p>
+        <div className="form-group">
+          <label className="form-label" htmlFor="tck-summary">
+            Di cosa si tratta? <span className="required">*</span>
+          </label>
+          <select
+            id="tck-summary"
+            className="form-control"
+            value={ticketForm.summary}
+            onChange={(e) => setTicketForm((f) => ({ ...f, summary: e.target.value }))}
+          >
+            <option value="" disabled>Scegli la categoria del problema</option>
+            {TICKET_SUMMARY_GROUPS.map((g) => (
+              <optgroup key={g.label} label={g.label}>
+                {g.options.map((o) => <option key={o} value={o}>{o}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="tck-description">
+            Descrizione del problema <span className="required">*</span>
+          </label>
+          <textarea
+            id="tck-description"
+            className="form-control"
+            rows={5}
+            maxLength={DESCRIPTION_MAX}
+            placeholder="Cosa succede, da quando, su quale dispositivo, eventuali messaggi di errore…"
+            value={ticketForm.description}
+            onChange={(e) => setTicketForm((f) => ({ ...f, description: e.target.value }))}
+          />
+          <div className="text-muted" style={{ fontSize: 12, textAlign: 'right', marginTop: 4 }}>
+            {ticketForm.description.length}/{DESCRIPTION_MAX}
+          </div>
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="tck-urgency">Urgenza</label>
+          <select
+            id="tck-urgency"
+            className="form-control"
+            value={ticketForm.ticketUrgency}
+            onChange={(e) => setTicketForm((f) => ({ ...f, ticketUrgency: Number(e.target.value) as TicketUrgency }))}
+          >
+            {[TicketUrgency.LOW, TicketUrgency.MEDIUM, TicketUrgency.HIGH, TicketUrgency.CRITICAL].map((u) => (
+              <option key={u} value={u}>{TICKET_URGENCY_LABEL[u]}</option>
+            ))}
+          </select>
+        </div>
+      </Modal>
     </div>
   )
 }

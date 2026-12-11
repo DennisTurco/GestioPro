@@ -46,6 +46,7 @@ const REPORT_ITEMS: NavItem[] = [
 const MAIN_ITEMS: NavItem[] = [
   { path: '/',            page: 'dashboard',   icon: 'fa-solid fa-chart-pie',      label: 'Dashboard'    },
   { path: '/clienti',     page: 'clienti',     icon: 'fa-solid fa-users',          label: 'Clienti'      },
+  { path: '/ticket',      page: 'ticket',      icon: 'fa-solid fa-ticket',         label: 'Ticket'       },
   { path: '/preventivi',  page: 'preventivi',  icon: 'fa-solid fa-receipt',        label: 'Preventivi'   },
   { path: '/contratti',   page: 'contratti',   icon: 'fa-solid fa-file-contract',  label: 'Contratti'   },
   { path: '/fatture',     page: 'fatture',     icon: 'fa-solid fa-file-invoice',   label: 'Fatture',   disabled: true   },

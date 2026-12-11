@@ -407,7 +407,6 @@ export interface ContractRenewalRequest {
   notes?: string
 }
 
-
 export interface PortalContract {
   title: string
   number: string
@@ -422,10 +421,143 @@ export interface PortalProduct {
   itemType: ItemType
 }
 
+export interface PortalTicket {
+  id: number
+  summary: string
+  ticketStatus: TicketStatus
+}
+
+// values match the backend enum (GestioPro.Common.Enums.TicketStatus)
+export enum TicketStatus {
+  TODO = 1,
+  INPROGRESS = 2,
+  DONE = 3,
+  REJECTED = 4,
+}
+
+// values match the backend enum (GestioPro.Common.Enums.TicketUrgency)
+export enum TicketUrgency {
+  LOW = 1,
+  MEDIUM = 2,
+  HIGH = 3,
+  CRITICAL = 4,
+}
+
+export const TICKET_URGENCY_LABEL: Record<TicketUrgency, string> = {
+  [TicketUrgency.LOW]: 'Bassa: posso aspettare',
+  [TicketUrgency.MEDIUM]: 'Media: mi rallenta il lavoro',
+  [TicketUrgency.HIGH]: 'Alta: non riesco a lavorare',
+  [TicketUrgency.CRITICAL]: "Critica: è bloccata tutta l'attività",
+}
+
+// preset ticket summaries (max 50 chars, like Ticket.Summary) grouped by category
+export const TICKET_SUMMARY_GROUPS: { label: string; options: string[] }[] = [
+  {
+    label: 'Computer e dispositivi',
+    options: [
+      'Il computer non si accende',
+      'Il computer è lento o si blocca',
+      'Problema con la stampante o lo scanner',
+      'Problema con monitor, tastiera o mouse',
+    ],
+  },
+  {
+    label: 'Internet e rete',
+    options: [
+      'Internet non funziona',
+      'Problema con il Wi-Fi',
+      'Problema con la posta elettronica',
+    ],
+  },
+  {
+    label: 'Programmi',
+    options: [
+      'Un programma non funziona',
+      'Installazione o aggiornamento di un programma',
+    ],
+  },
+  {
+    label: 'Sicurezza e dati',
+    options: [
+      'Virus, malware o email sospette',
+      'Recupero di dati o backup',
+      'Accesso ad account o password',
+    ],
+  },
+  {
+    label: 'Altro',
+    options: [
+      'Richiesta di informazioni',
+      'Altro problema',
+    ],
+  },
+]
+
+export const TICKET_URGENCY_INFO: Record<TicketUrgency, { text: string; cls: string }> = {
+  [TicketUrgency.LOW]: { text: 'Bassa', cls: 'badge-muted' },
+  [TicketUrgency.MEDIUM]: { text: 'Media', cls: 'badge-info' },
+  [TicketUrgency.HIGH]: { text: 'Alta', cls: 'badge-warning' },
+  [TicketUrgency.CRITICAL]: { text: 'Critica', cls: 'badge-danger' },
+}
+
+export interface Ticket {
+  id: number
+  customerId: number
+  requestingUserId: string
+  assignedUserId: string | null
+  summary: string
+  description: string
+  notes: string | null
+  resolvingNotes: string | null
+  ticketStatus: TicketStatus
+  ticketUrgency: TicketUrgency
+  createdDate: string
+  resolutionDate: string | null
+  lastUpdateDate: string
+  ticketCostAmount: number | null
+  underContract: boolean
+  customerName: string
+  customerCompanyName: string | null
+  requestingUserName: string
+  assignedUserName: string | null
+}
+
+// mirrors TicketRequestDTO (PUT /tickets/{id})
+export interface TicketRequest {
+  customerId: number
+  requestingUserId: string
+  assignedUserId: string | null
+  summary: string
+  description: string
+  notes: string | null
+  resolvingNotes: string | null
+  ticketStatus: TicketStatus
+  ticketUrgency: TicketUrgency
+  createdDate: string
+  resolutionDate: string | null
+  lastUpdateDate: string
+  ticketCostAmount: number | null
+  underContract: boolean
+}
+
+export interface PortalTicketRequest {
+  summary: string
+  description: string
+  ticketUrgency: TicketUrgency
+}
+
+export const TICKET_STATUS_INFO: Record<TicketStatus, { text: string; cls: string }> = {
+  [TicketStatus.TODO]: { text: 'Da fare', cls: 'badge-muted' },
+  [TicketStatus.INPROGRESS]: { text: 'In corso', cls: 'badge-warning' },
+  [TicketStatus.DONE]: { text: 'Completato', cls: 'badge-success'},
+  [TicketStatus.REJECTED]: { text: 'Annullato', cls: 'badge-danger' },
+}
+
 export interface PortalDashboard {
   name: string
   surname: string
   companyName: string | null
   contract: PortalContract | null
   suggestedProducts: PortalProduct[]
+  openedTickets: PortalTicket[]
 }
