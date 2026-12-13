@@ -48,6 +48,11 @@ public class PortalService(AppDbContext context, INotificationService notificati
             .Select(t => new PortalTicketDTO(t.Id, t.Summary, t.TicketStatus))
             .ToListAsync();
 
+        var intervention = await context.Interventions
+            .Include(i => i.AssignedUser)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(i => i.CustomerId == customer.Id && i.EndDate == null);
+
         return new PortalDashboardDTO(
             customer.Name,
             customer.Surname,
@@ -59,7 +64,8 @@ public class PortalService(AppDbContext context, INotificationService notificati
             customer.Province,
             contract is null ? null : new PortalContractDTO(contract.Title, contract.Number, contract.EndDate, contract.Status),
             suggestedProducts,
-            openedTickets
+            openedTickets,
+            intervention is null ? null : new PortalInterventionDTO(intervention.Id, intervention.StartDate, $"{intervention.AssignedUser.Name} {intervention.AssignedUser.Surname}".Trim())
         );
     }
 

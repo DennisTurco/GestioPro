@@ -35,10 +35,12 @@ builder.Services.AddScoped<IAuditService, AuditService>();
 builder.Services.AddScoped<ILoginAuditService, LoginAuditService>();
 builder.Services.AddScoped<IPortalService, PortalService>();
 builder.Services.AddScoped<ITicketService, TicketService>();
+builder.Services.AddScoped<IInterventionService, InterventionService>();
 builder.Services.AddScoped<ICityService, CityService>();
 builder.Services.AddScoped<IMailService, MailService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddHostedService<HeartBeatBackgroundService>();
+builder.Services.AddHostedService<ExpiringContractNotificationBackgroundService>();
 builder.Services.AddHostedService<NotificationBackgroundService>();
 
 var jwtSecret = builder.Configuration["Jwt:Secret"]!;

@@ -74,7 +74,7 @@ Three-layer architecture:
 
 ## Database and Heartbeat (Supabase)
 
-In production the backend points at a Postgres project on Supabase (connection string in `appsettings.Production.json`, not committed — see the `.example` file). Supabase free-tier projects pause after a period of inactivity: to avoid that, `HeartBeatBackgroundService` (a .NET hosted service) writes a timestamp to the `heartbeat` table right at startup and then periodically (default every 12h, configurable in `appsettings.json` → `HeartBeat:IntervalHours`), for as long as the backend process stays alive.
+In production the backend points at a Postgres project on Supabase (connection string in `appsettings.Production.json`, not committed — see the `.example` file). Supabase free-tier projects pause after a period of inactivity: to avoid that, `HeartBeatBackgroundService` (a .NET hosted service) writes a timestamp to the `heartbeat` table right at startup and then periodically (default every 12h, configurable in `appsettings.json` → `HeartBeat:IntervalMinutes`), for as long as the backend process stays alive.
 
 Since the app auto-starts in the background on every PC boot (see above), the database stays "alive" even if nobody ever opens the window.
 

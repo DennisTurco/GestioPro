@@ -17,8 +17,8 @@ public class HeartBeatBackgroundService(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var intervalHours = configuration.GetValue<double?>("HeartBeat:IntervalHours") ?? 12;
-        var interval = TimeSpan.FromHours(intervalHours);
+        var intervalHours = configuration.GetValue<double?>("HeartBeat:IntervalMinutes") ?? 720;
+        var interval = TimeSpan.FromMinutes(intervalHours);
 
         using var timer = new PeriodicTimer(interval);
 

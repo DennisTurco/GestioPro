@@ -1,5 +1,4 @@
 using GestioPro.Common;
-using GestioPro.Common.Enums;
 using GestioPro.Common.Interfaces;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,49 +19,22 @@ public class NotificationBackgroundService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var intervalHours = configuration.GetValue<double?>("Notification:IntervalHours") ?? 12;
-        var interval = TimeSpan.FromHours(intervalHours);
+        var intervalHours = configuration.GetValue<double?>("Notification:EmailIntervalMinutes") ?? 60;
+        var interval = TimeSpan.FromMinutes(intervalHours);
 
         using var timer = new PeriodicTimer(interval);
 
         do
         {
-            await CreateExpirationNotificationAsync(stoppingToken);
+            await SendNotificationAsync(stoppingToken);
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    private async Task CreateExpirationNotificationAsync(CancellationToken cancellationToken)
+    private async Task SendNotificationAsync(CancellationToken cancellationToken)
     {
         try
         {
             using var scope = scopeFactory.CreateScope();
-            var notificationService = scope.ServiceProvider.GetRequiredService<INotificationService>();
-            var contractService = scope.ServiceProvider.GetRequiredService<IContractService>();
-
-            var contracts = await contractService.GetAllAsync();
-
-            foreach (var contract in contracts)
-            {
-                if (contract.Status != ContractStatus.Expiring)
-                    continue;
-
-                var notificationRequest = NotificationMessages.ContractExpiration(contract.Title, contract.Number, contract.EndDate, contract.CustomerFullName);
-
-                // check if the notification is already sent in the last 1 month
-                var count = await notificationService.CountByDateAndDescriptionAsync(DateTimeOffset.UtcNow.AddMonths(-1), notificationRequest.Description ?? "");
-                if (count > 0)
-                    continue;
-
-                await notificationService.CreateForAllManagerUsersAsync(notificationRequest);
-
-                // send user to te customer
-                notificationRequest = NotificationMessages.ContractExpirationToCustomer(contract.Title, contract.Number, contract.EndDate);
-                if (await contractService.GetUserIdByContractIdAsync(contract.Id) is Guid userId)
-                    await notificationService.CreateByUserIdAsync(notificationRequest, userId);
-
-                logger.LogInformation("Expiration notification sent for contract: {ContractTitle}", contract.Title);
-            }
-
             // also picks up emails that failed on a previous run
             await SendPendingEmailsAsync(scope);
         }

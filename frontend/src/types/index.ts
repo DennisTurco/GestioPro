@@ -560,4 +560,35 @@ export interface PortalDashboard {
   contract: PortalContract | null
   suggestedProducts: PortalProduct[]
   openedTickets: PortalTicket[]
+  interventionInProgress: PortalIntervention | null
+}
+
+// mirrors PortalInterventionDTO: the remote session currently open on the customer
+export interface PortalIntervention {
+  id: number
+  startDate: string
+  operatorFullName: string
+}
+
+// mirrors InterventionResponseDTO; "in corso" = endDate null
+export interface Intervention {
+  id: number
+  customerId: number
+  ticketId: number | null
+  assignedUserId: string
+  notes: string | null
+  startDate: string
+  endDate: string | null
+  customerName: string
+  customerCompanyName: string | null
+  assignedUserName: string
+  ticketSummary: string | null
+}
+
+// mirrors InterventionRequestDTO (POST /interventions)
+export interface InterventionRequest {
+  customerId: number
+  ticketId: number | null
+  assignedUserId: string
+  notes: string | null
 }

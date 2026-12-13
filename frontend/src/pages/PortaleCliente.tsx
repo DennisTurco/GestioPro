@@ -12,6 +12,7 @@ import {
   TicketUrgency,
 } from '../types'
 import { formatDate } from '../utils/date'
+import { formatDateTime } from '../utils/intervention'
 import { useToast } from '../context/ToastContext'
 import Badge from '../components/ui/Badge'
 import EmptyState from '../components/ui/EmptyState'
@@ -153,9 +154,19 @@ export default function PortaleCliente() {
         <div className="card">
           <div className="card-header">
             <span><i className="fa-solid fa-headset" /> Assistenza in corso</span>
+            {data.interventionInProgress && <Badge cls="badge-warning">In corso</Badge>}
           </div>
           <div className="card-body">
-            <p className="text-muted" style={{ margin: 0 }}>In arrivo</p>
+            {data.interventionInProgress ? (
+              <>
+                <strong>{data.interventionInProgress.operatorFullName} è collegato al tuo dispositivo</strong>
+                <p className="text-muted" style={{ margin: '4px 0 0' }}>
+                  Intervento n. {data.interventionInProgress.id} · iniziato il {formatDateTime(data.interventionInProgress.startDate)}
+                </p>
+              </>
+            ) : (
+              <p className="text-muted" style={{ margin: 0 }}>Nessuna assistenza in corso</p>
+            )}
           </div>
         </div>
       </div>

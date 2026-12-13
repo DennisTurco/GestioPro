@@ -13,12 +13,15 @@ import QuotationProductsPicker, { type QuotationProductFormItem } from '../compo
 import { getSettingValue } from '../utils/settings'
 import TablePagination from '../components/ui/TablePagination'
 import { TicketAPI } from '../services/ticket.api'
+import { InterventionAPI } from '../services/intervention.api'
+import { formatDateTime, formatDuration, interventionMinutes, isInterventionOpen } from '../utils/intervention'
 import { hasActiveTextSelection } from '../utils/dom'
-import { Ticket, TicketStatus, TicketUrgency, TICKET_STATUS_INFO, TICKET_SUMMARY_GROUPS, TICKET_URGENCY_INFO } from '../types'
+import { Intervention, Ticket, TicketStatus, TicketUrgency, TICKET_STATUS_INFO, TICKET_SUMMARY_GROUPS, TICKET_URGENCY_INFO } from '../types'
 import { useAuth } from '../context/AuthContext'
 
-type Tab = 'preventivi' | 'contratti' | 'ticket' | 'documenti' | 'note'
+type Tab = 'preventivi' | 'contratti' | 'ticket' | 'interventi' | 'documenti' | 'note'
 type TicketFilter = 'all' | 'open' | 'closed'
+type InterventionFilter = 'all' | 'open' | 'closed'
 
 const MAX_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024
 
@@ -87,6 +90,9 @@ export default function SchedaCliente() {
   const [ticketModalOpen, setTicketModalOpen] = useState(false)
   const [ticketForm, setTicketForm] = useState({ summary: '', description: '', ticketUrgency: TicketUrgency.MEDIUM, assignToMe: true })
   const [ticketSaving, setTicketSaving] = useState(false)
+  const [interventions, setInterventions] = useState<Intervention[]>([])
+  const [interventionFilter, setInterventionFilter] = useState<InterventionFilter>('all')
+  const [interventionPage, setInterventionPage] = useState(1)
   const { user } = useAuth()
   const [documentUploading, setDocumentUploading] = useState(false)
   const [deleteDocTarget, setDeleteDocTarget] = useState<CustomerDocument | null>(null)
@@ -101,8 +107,8 @@ export default function SchedaCliente() {
     if (!id) return
     const numId = Number(id)
     setLoading(true)
-    Promise.all([ClientiAPI.getById(numId), QuotationAPI.getAll(), ContractAPI.getAll(), SettingsAPI.getAll(), ProductAPI.getAll(), CustomerDocumentAPI.getByCustomerId(numId), TicketAPI.getAllByCustomer(numId)])
-      .then(([c, qs, cs, se, pr, docs, tks]) => {
+    Promise.all([ClientiAPI.getById(numId), QuotationAPI.getAll(), ContractAPI.getAll(), SettingsAPI.getAll(), ProductAPI.getAll(), CustomerDocumentAPI.getByCustomerId(numId), TicketAPI.getAllByCustomer(numId), InterventionAPI.getAllByCustomer(numId)])
+      .then(([c, qs, cs, se, pr, docs, tks, ints]) => {
         const customerQuotations = qs.filter(q => q.customerId === numId)
         const quotationIds = new Set(customerQuotations.map(q => q.id))
         setCustomer(c)
@@ -112,6 +118,7 @@ export default function SchedaCliente() {
         setProducts(pr)
         setDocuments(docs)
         setTickets(tks)
+        setInterventions(ints)
         setNote(c.notes ?? '')
         document.title = `${c.name} ${c.surname} | GestioPro`
       })
@@ -130,6 +137,10 @@ export default function SchedaCliente() {
   useEffect(() => {
     setTicketPage(1)
   }, [ticketFilter]);
+
+  useEffect(() => {
+    setInterventionPage(1)
+  }, [interventionFilter]);
 
   function handleQuotationItemsChange(next: QuotationProductFormItem[]) {
     setQuotationFormItems(next)
@@ -814,6 +825,21 @@ export default function SchedaCliente() {
     currentTicketPage * pageSize,
   );
 
+  const filteredInterventions = interventions.filter(i =>
+    interventionFilter === 'all' || (interventionFilter === 'open' ? isInterventionOpen(i) : !isInterventionOpen(i)))
+  const interventionFilterOptions: { label: string; value: InterventionFilter }[] = [
+    { label: 'Tutti', value: 'all' },
+    { label: 'In corso', value: 'open' },
+    { label: 'Conclusi', value: 'closed' },
+  ]
+
+  const totalInterventionPages = Math.max(1, Math.ceil(filteredInterventions.length / pageSize));
+  const currentInterventionPage = Math.min(interventionPage, totalInterventionPages);
+  const paginatedIntervention = filteredInterventions.slice(
+    (currentInterventionPage - 1) * pageSize,
+    currentInterventionPage * pageSize,
+  );
+
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
@@ -923,6 +949,17 @@ export default function SchedaCliente() {
           >
             <i className="fa-solid fa-ticket" style={{ marginRight: 6 }} />
             Ticket ({tickets.length})
+          </button>
+          <button
+            className="btn btn-ghost"
+            style={{
+              borderRadius: 0,
+              borderBottom: activeTab === 'interventi' ? '2px solid var(--accent)' : '2px solid transparent',
+            }}
+            onClick={() => setActiveTab('interventi')}
+          >
+            <i className="fa-solid fa-headset" style={{ marginRight: 6 }} />
+            Interventi ({interventions.length})
           </button>
           <button
             className="btn btn-ghost"
@@ -1152,6 +1189,80 @@ export default function SchedaCliente() {
               </table>
             </div>
             <TablePagination page={currentTicketPage} totalPages={totalTicketPages} totalItems={filteredTickets.length} pageSize={pageSize} itemLabel="ticket" onPageChange={setTicketPage} />
+          </div>
+        )}
+
+        {activeTab === 'interventi' && (
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px 12px', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {interventionFilterOptions.map(f => (
+                  <button
+                    key={f.value}
+                    className={`btn btn-sm ${interventionFilter === f.value ? 'btn-primary' : 'btn-ghost'}`}
+                    onClick={() => setInterventionFilter(f.value)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="table-wrapper">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>N&#176;</th>
+                    <th>Ticket</th>
+                    <th>Operatore</th>
+                    <th>Stato</th>
+                    <th>Inizio</th>
+                    <th>Fine</th>
+                    <th>Durata</th>
+                    <th>Note</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedIntervention.length === 0 ? (
+                    <tr className="table-empty-row">
+                      <td colSpan={8}>
+                        Nessun intervento trovato
+                      </td>
+                    </tr>
+                  ) : paginatedIntervention.map(i => (
+                    <tr
+                      key={i.id}
+                      className={i.ticketId !== null ? 'row-clickable' : undefined}
+                      title={i.ticketId !== null ? 'Apri il ticket collegato' : undefined}
+                      onClick={() => { if (i.ticketId !== null && !hasActiveTextSelection()) navigate(`/ticket/${i.ticketId}`) }}
+                    >
+                      <td><code className="cell-code">#{i.id}</code></td>
+                      <td>
+                        {i.ticketId !== null
+                          ? <><span className="text-muted">#{i.ticketId}</span> <strong>{i.ticketSummary}</strong></>
+                          : <span className="text-muted">—</span>}
+                      </td>
+                      <td>{i.assignedUserName}</td>
+                      <td>
+                        {isInterventionOpen(i)
+                          ? <Badge cls="badge-warning">In corso</Badge>
+                          : <Badge cls="badge-success">Concluso</Badge>}
+                      </td>
+                      <td>{formatDateTime(i.startDate)}</td>
+                      <td>{i.endDate ? formatDateTime(i.endDate) : <span className="text-muted">—</span>}</td>
+                      <td>
+                        {isInterventionOpen(i)
+                          ? <span className="text-muted">{formatDuration(interventionMinutes(i))}</span>
+                          : formatDuration(interventionMinutes(i))}
+                      </td>
+                      <td title={i.notes ?? undefined} style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {i.notes || <span className="text-muted">—</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <TablePagination page={currentInterventionPage} totalPages={totalInterventionPages} totalItems={filteredInterventions.length} pageSize={pageSize} itemLabel="interventi" onPageChange={setInterventionPage} />
           </div>
         )}
 

@@ -23,6 +23,7 @@ import AuditAccessi from './pages/AuditAccessi'
 import PortaleCliente from './pages/PortaleCliente'
 import TicketPage from './pages/Ticket'
 import TicketDettaglio from './pages/TicketDettaglio'
+import InterventiPage from './pages/Interventi'
 import { useAuth } from './context/AuthContext'
 
 function Home() {
@@ -44,6 +45,7 @@ export default function App() {
               <Route path="/clienti/:id" element={<SchedaCliente />} />
               <Route path="/ticket" element={<TicketPage />} />
               <Route path="/ticket/:id" element={<TicketDettaglio />} />
+              <Route path="/interventi" element={<InterventiPage />} />
               <Route path="/rinnovi/:id" element={<RinnoviContratto />} />
               <Route path="/audit-details/:id" element={<RequireRole role={UserRole.Admin}><AuditDetails /></RequireRole>} />
               <Route path="/preventivi" element={<Preventivi />} />

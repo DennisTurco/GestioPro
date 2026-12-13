@@ -20,6 +20,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<LoginAudit> LoginAudit => Set<LoginAudit>();
     public DbSet<Notification> Notification => Set<Notification>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
+    public DbSet<Intervention> Interventions => Set<Intervention>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
